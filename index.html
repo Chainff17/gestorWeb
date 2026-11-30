@@ -1737,7 +1737,7 @@
                     </div>
                     <button class="btn-primary" id="btnRecovery">📧 Enviar código</button>
                     <div class="auth-error" id="recoveryError">❌ Error al enviar.</div>
-                    <p style="font-size:0.72rem; color:var(--text-muted); margin-top:10px;">Te enviaremos un <strong>código de verificación</strong> a tu correo para crear una contraseña nueva.</p>
+                    <p style="font-size:0.72rem; color:var(--text-muted); margin-top:10px;">Te enviaremos un enlace de recuperación; si el correo incluye un código, también podés usarlo aquí.</p>
                 </div>
                 <!-- Paso 2: ingresar código -->
                 <div id="recoveryCodeStep" style="display:none;">
@@ -1758,6 +1758,7 @@
                 </div>
             </div>
 
+            <p class="auth-cloud-note" style="display:block;line-height:1.4">Se cambió el servidor. Las cuentas anteriores no se trasladan: registrate nuevamente. Si conservás datos en este dispositivo, revisalos en Respaldo y datos después de entrar.</p>
             <div class="auth-cloud-note">☁️ Una cuenta, todos tus dispositivos — tus datos viven en la nube</div>
         </div>
     </div>
@@ -2312,6 +2313,7 @@
                 <button class="btn-small btn-primary" id="btnSyncNow" style="width:100%; margin-bottom:6px;">☁️ Sincronizar ahora</button>
                 <button class="btn-small btn-secondary" id="btnInstalarApp" type="button" style="display:none;width:100%;margin-bottom:6px">📲 Instalar aplicación</button>
                 <button class="btn-small btn-success" id="btnExportarJSON" style="width:100%; margin-bottom:6px;">📤 Exportar JSON</button>
+                <button class="btn-small btn-secondary" type="button" id="btnVerCopiasLocales" style="width:100%; margin-bottom:6px;">📱 Revisar copias anteriores de este dispositivo</button><p class="hint">No se importan automáticamente. Pueden pertenecer a otra cuenta o estar desactualizadas; descargalas y revisalas antes de restaurar.</p><div id="listaCopiasLocales"></div>
                 <button class="btn-small btn-secondary" type="button" id="btnVerCopias" style="width:100%; margin-bottom:6px;">☁️ Ver copias automáticas</button><p class="hint">Se conservan las últimas 30 versiones sincronizadas, no cambios pendientes de subir.</p><div id="listaCopias"></div>
                 <button class="btn-small btn-secondary" id="btnImportarJSON" style="width:100%; margin-bottom:6px;">📥 Importar JSON</button>
                 <input type="file" id="inputImportarJSON" accept=".json" style="display:none;">
@@ -2341,8 +2343,8 @@
     'use strict';
 
     /* ---------- CONFIGURACIÓN SUPABASE ---------- */
-    const SB_URL = 'https://xaumytmotnokdqbnxjgx.supabase.co';
-    const SB_KEY = 'sb_publishable_70X6mCKv35NUxd3n8cP64A_kHb2kCC9';
+    const SB_URL = 'https://kpppgkamkglfmjshpnwv.supabase.co';
+    const SB_KEY = 'sb_publishable_2EQF4_-yjUoyvOeTinKmgw_HUYz1Mro';
 
     const sb = (window.supabase && typeof window.supabase.createClient === 'function')
         ? window.supabase.createClient(SB_URL, SB_KEY, {
@@ -2350,7 +2352,7 @@
                 persistSession: true,
                 autoRefreshToken: true,
                 detectSessionInUrl: true,
-                storageKey: 'gestor_auth'
+                storageKey: 'gestor_auth_kpppgkamkglfmjshpnwv'
             }
         })
         : null;
@@ -2445,7 +2447,7 @@
     }
     function guardarCachePreferencias() {
         if (!usuarioActual) return;
-        try { localStorage.setItem('gestor_preferencias_' + usuarioActual.id, JSON.stringify({ preferencias: preferenciasActuales, pendiente: preferenciasPendientes })); }
+        try { localStorage.setItem('gestor_preferencias_kpppgkamkglfmjshpnwv_' + usuarioActual.id, JSON.stringify({ preferencias: preferenciasActuales, pendiente: preferenciasPendientes })); }
         catch (_) { showToast('No se pudieron guardar las preferencias localmente.', 'error'); }
     }
     function estadoPreferencias() {
@@ -2496,7 +2498,7 @@
         const id = usuarioActual.id;
         if (inicial) {
             let cache = null;
-            try { cache = JSON.parse(localStorage.getItem('gestor_preferencias_' + id) || 'null'); } catch (_) {}
+            try { cache = JSON.parse(localStorage.getItem('gestor_preferencias_kpppgkamkglfmjshpnwv_' + id) || 'null'); } catch (_) {}
             if (cache && cache.preferencias) { preferenciasPendientes = cache.pendiente === true; aplicarPreferencias(cache.preferencias); }
             else {
                 preferenciasPendientes = false; preferenciasActuales = null;
@@ -2636,9 +2638,9 @@
     function saveLocal() {
         if (!usuarioActual) return;
         try {
-            localStorage.setItem('gestor_cloud_' + usuarioActual.id, serializeState());
-            localStorage.setItem('gestor_cloud_' + usuarioActual.id + '_at', String(Date.now()));
-            localStorage.setItem('gestor_cloud_' + usuarioActual.id + '_meta', JSON.stringify({ revision: revisionBase, conocida: revisionConocida, pendiente: pendingPush }));
+            localStorage.setItem('gestor_cloud_kpppgkamkglfmjshpnwv_' + usuarioActual.id, serializeState());
+            localStorage.setItem('gestor_cloud_kpppgkamkglfmjshpnwv_' + usuarioActual.id + '_at', String(Date.now()));
+            localStorage.setItem('gestor_cloud_kpppgkamkglfmjshpnwv_' + usuarioActual.id + '_meta', JSON.stringify({ revision: revisionBase, conocida: revisionConocida, pendiente: pendingPush }));
         } catch (e) {
             console.error('Error guardando caché local:', e);
             showToast('⚠️ Almacenamiento local lleno. Exporta un respaldo.', 'error');
@@ -2881,33 +2883,6 @@
         return operacionesCronologicas().reduce((max, { op }) => Math.max(max, Number.isSafeInteger(Number(op.numeroOp)) ? Number(op.numeroOp) : 0), 0) + 1;
     }
 
-    /** Importa datos guardados en localStorage por versiones anteriores */
-    function importarLegado() {
-        const tipos = ['clientes', 'recibos', 'transferencias', 'finanzas'];
-        const usuarios = new Set();
-        for (let i = 0; i < localStorage.length; i++) {
-            const k = localStorage.key(i);
-            const m = k && k.match(/^gestor_(.+)_(clientes|recibos|transferencias|finanzas)$/);
-            if (m) usuarios.add(m[1]);
-        }
-        let count = 0;
-        usuarios.forEach(u => {
-            tipos.forEach(t => {
-                try {
-                    const arr = JSON.parse(localStorage.getItem('gestor_' + u + '_' + t) || '[]');
-                    if (!Array.isArray(arr)) return;
-                    arr.forEach(item => {
-                        if (item && item.id && !state[t].some(x => x.id === item.id)) {
-                            state[t].push(item);
-                            count++;
-                        }
-                    });
-                } catch (e) { /* ignorar claves corruptas */ }
-            });
-        });
-        return count;
-    }
-
     async function leerNube() {
         if (!sb || !usuarioActual) throw new Error('Sin sesión');
         const { data, error } = await sb.from('gestor_snapshots')
@@ -2917,7 +2892,7 @@
     }
 
     async function cargarDatosUsuario() {
-        const key = 'gestor_cloud_' + usuarioActual.id;
+        const key = 'gestor_cloud_kpppgkamkglfmjshpnwv_' + usuarioActual.id;
         let local = null, meta = null;
         try { local = JSON.parse(localStorage.getItem(key) || 'null'); meta = JSON.parse(localStorage.getItem(key + '_meta') || 'null'); } catch (e) {}
         revisionBase = meta && meta.conocida ? meta.revision : null;
@@ -2948,11 +2923,8 @@
             mostrarConflicto();
         } else {
             revisionBase = null; revisionConocida = true;
-            const n = local ? 0 : importarLegado();
-            if (n > 0 || local) {
-                pendingPush = true; saveLocal(); pushCloud();
-                if (n > 0) showToast('📥 Se importaron ' + n + ' registros de este dispositivo', 'info');
-            } else setSync('saved');
+            if (local) { pendingPush = true; saveLocal(); pushCloud(); }
+            else setSync('saved');
         }
         renumerar(); refresh(); suscribirRealtime();
     }
@@ -3059,7 +3031,7 @@
         $('recoveryCode').value = '';
         $('codeError').classList.remove('show');
         $('authTitle').textContent = 'Recuperar contraseña';
-        $('authSubtitle').textContent = 'Te enviaremos un código a tu email';
+        $('authSubtitle').textContent = 'Te enviaremos un enlace o código a tu email';
         $('recoveryError').classList.remove('show');
         setTimeout(() => $('recoveryEmail').focus(), 50);
     }
@@ -3074,7 +3046,7 @@
         if (m.includes('email not confirmed')) return 'Confirma tu email antes de entrar.';
         if (m.includes('rate limit') || m.includes('too many')) return 'Demasiados intentos. Espera un minuto.';
         if (m.includes('password')) return 'La contraseña debe tener al menos 6 caracteres.';
-        if (m.includes('network')) return 'Error de conexión. Revisa tu internet.';
+        if (m.includes('network') || m.includes('failed to fetch') || m.includes('fetch failed')) return 'No se pudo conectar al servidor. Revisá tu conexión e intentá de nuevo.';
         return (error && error.message) || 'Error inesperado.';
     }
 
@@ -3103,7 +3075,7 @@
     }
 
     async function salirDeApp() {
-        cerrarRespaldo(); cerrarFicha(); cerrarImportacion(); $('modalEstadoSync').classList.remove('open'); $('listaCopias').replaceChildren(); mostrandoArchivados = false;
+        cerrarRespaldo(); cerrarFicha(); cerrarImportacion(); $('modalEstadoSync').classList.remove('open'); $('listaCopias').replaceChildren(); $('listaCopiasLocales').replaceChildren(); mostrandoArchivados = false;
         preferenciasActuales = null; preferenciasPendientes = false; versionPreferencias++;
         clearInterval(tasasTimer); tasasTimer = null; tasasActuales = null; solicitudTasas++;
         if (realtimeChannel && sb) { sb.removeChannel(realtimeChannel); realtimeChannel = null; }
@@ -3152,7 +3124,7 @@
         const { data, error } = await sb.auth.signUp({
             email,
             password,
-            options: { data: { username: nombre } }
+            options: { data: { username: nombre }, emailRedirectTo: location.origin + location.pathname }
         });
         btn.disabled = false;
         btn.textContent = '📝 Crear Cuenta';
@@ -3184,10 +3156,10 @@
         recoveryEmailPendiente = email;
         $('recoveryRequestStep').style.display = 'none';
         $('recoveryCodeStep').style.display = 'block';
-        $('recoveryCodeInfo').textContent = 'Código enviado a ' + email + ' · vence en 1 hora';
+        $('recoveryCodeInfo').textContent = 'Revisá el enlace de recuperación enviado a ' + email + '. Si el correo incluye un código, ingresalo aquí.';
         $('recoveryCode').value = '';
         $('codeError').classList.remove('show');
-        showToast('📧 Código enviado a tu correo', 'success');
+        showToast('📧 Revisá tu correo para recuperar la contraseña.', 'success');
         setTimeout(() => $('recoveryCode').focus(), 80);
     }
 
@@ -4941,6 +4913,78 @@
         } catch (e) { showToast(e.message || 'No se pudo leer la copia.', 'error'); }
     }
 
+    // Las copias de otros proyectos o versiones solo se leen a pedido. Su
+    // dueño no se puede verificar y nunca se envían a la nube automáticamente.
+    function fuentesLocalesAnteriores() {
+        const fuentes = [], legados = new Set();
+        for (let i=0; i<localStorage.length; i++) {
+            const key = localStorage.key(i); if (!key) continue;
+            const cloud = key.match(/^gestor_cloud_([^_]+)$/);
+            if (cloud) fuentes.push({tipo:'cloud', key, nombre:'Copia de cuenta anterior · ' + cloud[1].slice(-8)});
+            const legacy = key.match(/^gestor_(.+)_(clientes|recibos|transferencias|finanzas)$/);
+            if (legacy) legados.add(legacy[1]);
+        }
+        legados.forEach(nombre => fuentes.push({tipo:'legado', nombre, etiqueta:'Versión anterior · ' + nombre}));
+        return fuentes;
+    }
+    function leerFuenteLocal(fuente) {
+        if (fuente.tipo === 'cloud') {
+            const raw = localStorage.getItem(fuente.key);
+            if (raw === null) throw new Error('La copia ya no está disponible.');
+            return {raw, data:JSON.parse(raw)};
+        }
+        const tipos = ['clientes','recibos','transferencias','finanzas'], raw = {};
+        tipos.forEach(k => { raw[k] = localStorage.getItem('gestor_' + fuente.nombre + '_' + k); });
+        const data = {}; tipos.forEach(k => { data[k] = raw[k] === null ? [] : JSON.parse(raw[k]); });
+        return {raw:JSON.stringify(raw), data};
+    }
+    function listarCopiasLocales() {
+        const lista = $('listaCopiasLocales'); lista.replaceChildren();
+        try {
+            const fuentes = fuentesLocalesAnteriores();
+            if (!fuentes.length) { lista.textContent = 'No se encontraron copias anteriores en este navegador o instalación.'; return; }
+            fuentes.forEach(fuente => {
+                const bloque = document.createElement('div'); bloque.className = 'preview-box';
+                const titulo = document.createElement('strong'); titulo.textContent = fuente.etiqueta || fuente.nombre; bloque.appendChild(titulo);
+                if (fuente.tipo === 'cloud') {
+                    const momento = Number(localStorage.getItem(fuente.key + '_at'));
+                    const meta = document.createElement('p');
+                    meta.textContent = Number.isFinite(momento) && momento > 0 && Number.isFinite(new Date(momento).getTime()) ? 'Guardada en este dispositivo: ' + new Date(momento).toLocaleString('es-ES') : 'Fecha local desconocida';
+                    bloque.appendChild(meta);
+                }
+                const descargar = document.createElement('button'); descargar.type = 'button'; descargar.className = 'btn-small btn-secondary'; descargar.textContent = 'Descargar copia'; descargar.style.cssText = 'display:block;width:100%;margin:8px 0';
+                descargar.addEventListener('click', () => {
+                    try { const contenido = fuente.tipo === 'cloud' ? localStorage.getItem(fuente.key) : JSON.stringify(leerFuenteLocal(fuente).data, null, 2); if (contenido === null) throw new Error(); descargarBlob(new Blob([contenido], {type:'application/json'}), 'gestor_copia_local_' + hoyISO() + '.json'); showToast('Descarga iniciada. Comprobá que el archivo se haya guardado.', 'success'); }
+                    catch (_) { showToast('No se pudo leer la copia local. No se modificaron los datos.', 'error'); }
+                });
+                const revisar = document.createElement('button'); revisar.type = 'button'; revisar.className = 'btn-small btn-secondary'; revisar.textContent = 'Revisar para restaurar'; revisar.style.cssText = 'display:block;width:100%';
+                revisar.addEventListener('click', () => revisarCopiaLocal(fuente));
+                bloque.append(descargar,revisar); lista.appendChild(bloque);
+            });
+        } catch (_) { lista.textContent = 'No se pudo acceder al almacenamiento local.'; }
+    }
+    function revisarCopiaLocal(fuente) {
+        if (!usuarioActual) return;
+        if (pendingPush || hayConflicto || !revisionConocida || pushEnCurso) { showToast('Sincronizá o resolvé el conflicto antes de revisar una copia.', 'error'); return; }
+        try {
+            const copia = leerFuenteLocal(fuente); validarRespaldo(copia.data);
+            respaldoPendiente = {data:copia.data, usuario:usuarioActual.id, estadoAlAbrir:serializeState(), revisionAlAbrir:revisionBase, nube:true, fuenteLocal:fuente, contenidoLocal:copia.raw};
+            const p = copia.data;
+            const saldos = p.clientes.slice(0, 10).map(c => String(c.nombre || 'Sin nombre') + ': ' + mostrarSaldo(c.saldo)).join('\n');
+            $('detalleRespaldo').textContent = 'Copia anterior de este dispositivo: ' + (fuente.etiqueta || fuente.nombre) + '\nNo se puede verificar a qué cuenta pertenece ni si está actualizada. Descargá y revisá la copia antes de continuar.\nClientes: ' + p.clientes.length + ' · Recibos: ' + p.recibos.length + '\nTransferencias: ' + p.transferencias.length + ' · Finanzas: ' + p.finanzas.length + '\nSaldos en la copia (primeros 10):\n' + (saldos || 'Sin clientes') + (p.clientes.length > 10 ? '\n… y ' + (p.clientes.length - 10) + ' más.' : '') + '\nRestaurar reemplaza todos los datos de la cuenta actual; no los combina. La copia local anterior se conserva.';
+            $('modalRespaldo').classList.add('open'); $('cancelarRespaldo').focus();
+        } catch (error) { showToast('No se puede revisar esta copia: ' + error.message, 'error'); }
+    }
+    function validarRespaldo(data) {
+        if (!data || typeof data !== 'object' || !['clientes', 'recibos', 'transferencias', 'finanzas'].every(k => Array.isArray(data[k]) && data[k].every(x => x && typeof x === 'object' && !Array.isArray(x)))) throw new Error('Archivo inválido: se esperaban listas de registros.');
+        for (const tipo of ['clientes', 'recibos', 'transferencias', 'finanzas']) {
+            const ids = data[tipo].map(x => x.id);
+            if (ids.some(id => typeof id !== 'string' || !id) || new Set(ids).size !== ids.length) throw new Error('IDs ausentes o duplicados en ' + tipo + '.');
+        }
+        const esNumero = x => (typeof x === 'number' || (typeof x === 'string' && x.trim() !== '')) && Number.isFinite(Number(x));
+        if (data.clientes.some(c => !esNumero(c.saldo)) || ['recibos','transferencias','finanzas'].some(k => data[k].some(x => !esNumero(x.monto)))) throw new Error('El archivo contiene saldos o montos inválidos.');
+    }
+
     let respaldoPendiente = null;
     function actualizarAvisoRespaldo() {
         if (!usuarioActual) return;
@@ -4960,13 +5004,7 @@
             if (!usuarioActual || usuarioActual.id !== usuario) return;
             try {
                 const data = JSON.parse(ev.target.result);
-                if (!data || typeof data !== 'object' || !['clientes', 'recibos', 'transferencias', 'finanzas'].every(k => Array.isArray(data[k]) && data[k].every(x => x && typeof x === 'object' && !Array.isArray(x)))) throw new Error('Archivo inválido: se esperaban listas de registros.');
-                for (const tipo of ['clientes', 'recibos', 'transferencias', 'finanzas']) {
-                    const ids = data[tipo].map(x => x.id);
-                    if (ids.some(id => typeof id !== 'string' || !id) || new Set(ids).size !== ids.length) throw new Error('IDs ausentes o duplicados en ' + tipo + '.');
-                }
-                const esNumero = x => (typeof x === 'number' || (typeof x === 'string' && x.trim() !== '')) && Number.isFinite(Number(x));
-                if (data.clientes.some(c => !esNumero(c.saldo)) || ['recibos','transferencias','finanzas'].some(k => data[k].some(x => !esNumero(x.monto)))) throw new Error('El archivo contiene saldos o montos inválidos.');
+                validarRespaldo(data);
                 respaldoPendiente = { data, usuario, estadoAlAbrir };
                 const fecha = data.exportado && !isNaN(new Date(data.exportado).getTime()) ? new Date(data.exportado).toLocaleString('es-ES') : 'desconocida';
                 $('detalleRespaldo').textContent = 'Cuenta del archivo: ' + (data.usuario || 'no indicada') + (data.usuario && data.usuario !== usuarioActual.email ? ' (distinta a la cuenta actual)' : '') + '\nFecha de exportación: ' + fecha + '\nClientes: ' + data.clientes.length + ' · Recibos: ' + data.recibos.length + '\nTransferencias: ' + data.transferencias.length + ' · Finanzas: ' + data.finanzas.length;
@@ -4980,6 +5018,10 @@
         const respaldo = respaldoPendiente;
         if (!respaldo || !usuarioActual || usuarioActual.id !== respaldo.usuario) { cerrarRespaldo(); return; }
         if (serializeState() !== respaldo.estadoAlAbrir || (respaldo.nube && (revisionBase !== respaldo.revisionAlAbrir || pendingPush || hayConflicto || pushEnCurso))) { cerrarRespaldo(); showToast('Los datos cambiaron; revisá el archivo nuevamente antes de restaurar.', 'error'); return; }
+        if (respaldo.fuenteLocal) {
+            try { if (leerFuenteLocal(respaldo.fuenteLocal).raw !== respaldo.contenidoLocal) throw new Error(); }
+            catch (_) { cerrarRespaldo(); showToast('La copia local cambió; revisala nuevamente antes de restaurar.', 'error'); return; }
+        }
         if (!confirm('Se reemplazarán todos los datos actuales. ¿Ya guardaste una copia y querés continuar?')) return;
         aplicarPayload(respaldo.data); renumerar(); persist(); refresh(); cerrarRespaldo();
         showToast('Respaldo restaurado; se sincronizará con la nube.', 'success');
@@ -5392,6 +5434,7 @@
             else if (!e.shiftKey && document.activeElement === $('confirmarRespaldo')) { e.preventDefault(); $('cancelarRespaldo').focus(); }
         });
         $('btnVerCopias').addEventListener('click', listarCopias);
+        $('btnVerCopiasLocales').addEventListener('click', listarCopiasLocales);
         $('btnExportarJSON').addEventListener('click', exportarJSON);
         $('conflictoExportar').addEventListener('click', exportarJSON);
         $('conflictoNube').addEventListener('click', () => resolverConflicto(false));
