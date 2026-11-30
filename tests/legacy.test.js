@@ -38,10 +38,22 @@ dom.window.eval(scripts[scripts.length-1].textContent);
   document.getElementById('btnLogin').click();
   await new Promise(r=>setTimeout(r,150));
 
+  // Ningún registro antiguo se sube ni mezcla automáticamente en la cuenta nueva.
+  if (window.localStorage.getItem('gestor_cloud_kpppgkamkglfmjshpnwv_uid-legacy') || remoteSnapshot) throw new Error('se importó sin revisión');
+  document.querySelector('#dropdownMenu [data-section="bd"]').click();
+  document.getElementById('btnVerCopiasLocales').click();
+  const lista = document.getElementById('listaCopiasLocales');
+  if (!lista.textContent.includes('juanperez')) throw new Error('no encontró la copia antigua');
+  lista.querySelectorAll('button')[1].click();
+  if (!document.getElementById('detalleRespaldo').textContent.includes('No se puede verificar')) throw new Error('no advirtió el origen');
+  window.confirm=()=>false; document.getElementById('confirmarRespaldo').click();
+  if (remoteSnapshot) throw new Error('importó sin autorización');
+  window.confirm=()=>true; document.getElementById('confirmarRespaldo').click();
+  if (!window.localStorage.getItem('gestor_juanperez_clientes')) throw new Error('borró la copia original');
   console.log('errores tras login:', JSON.stringify(errores));
   console.log('authScreen display:', document.getElementById('authScreen').style.display);
-  console.log('cloud key:', window.localStorage.getItem('gestor_cloud_uid-legacy'));
-  const cache = JSON.parse(window.localStorage.getItem('gestor_cloud_uid-legacy') || '{}');
+  console.log('cloud key:', window.localStorage.getItem('gestor_cloud_kpppgkamkglfmjshpnwv_uid-legacy'));
+  const cache = JSON.parse(window.localStorage.getItem('gestor_cloud_kpppgkamkglfmjshpnwv_uid-legacy') || '{}');
   console.log('cache keys:', Object.keys(cache));
   const ok = [];
   const chk = (name, cond) => { if (cond) ok.push('✅ '+name); else errores.push('❌ '+name); };
@@ -62,7 +74,7 @@ dom.window.eval(scripts[scripts.length-1].textContent);
   document.getElementById('loginPassword').value = '123456';
   document.getElementById('btnLogin').click();
   await new Promise(r=>setTimeout(r,150));
-  const cache2 = JSON.parse(window.localStorage.getItem('gestor_cloud_uid-legacy') || '{}');
+  const cache2 = JSON.parse(window.localStorage.getItem('gestor_cloud_kpppgkamkglfmjshpnwv_uid-legacy') || '{}');
   chk('Sin duplicados tras re-login', (cache2.clientes||[]).length===1 && (cache2.recibos||[]).length===1);
 
   console.log(ok.join('\n'));

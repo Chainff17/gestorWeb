@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const html = fs.readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
 const begin = html.indexOf('    function operacionesCronologicas()');
-const end = html.indexOf('    /** Importa datos guardados', begin);
+const end = html.indexOf('    async function leerNube()', begin);
 assert(begin >= 0 && end > begin, 'No se encontraron funciones de saldo');
 const source = html.slice(begin, end);
 function fixture() {
