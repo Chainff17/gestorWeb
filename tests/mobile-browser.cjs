@@ -56,6 +56,7 @@ const {chromium} = require('playwright-core');
       await page.locator('#modalFicha details').last().locator('summary').click(); await check('ficha'); await page.click('#cerrarFicha');
       await page.click('#abrirAcciones'); await check('acciones'); await page.click('#accionRecibir'); await check('recibir');
       await page.click('#btnMostrarTransferir'); await check('transferir');
+      await page.locator('#sub-transferir details summary').click(); await check('revisar SMS');
       await page.click('#bottomMenu [data-section=historial]'); await check('historial');
       await page.locator('#listaHistorial [data-action=edit-op][data-id=t]').click(); await check('editar operación');
       await page.locator('#modalMonto').fill('70000'); assert((await page.locator('#vistaAjuste').textContent()).includes('Saldo final')); await page.click('#modalCancelar');

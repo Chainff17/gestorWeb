@@ -1460,7 +1460,7 @@
         .profile-menu-heading { display:flex; flex-direction:column; gap:5px; padding:10px 12px 12px; }
         .profile-menu-heading > span:first-child { font-size:.6rem; letter-spacing:.13em; font-weight:800; color:var(--text-muted); }
         .profile-menu-heading .usuario-badge { color:var(--text-primary); font-size:.8rem; font-weight:700; overflow-wrap:anywhere; border:0; }
-        .profile-config summary { cursor:pointer; padding:10px 16px; font-size:.85rem; border-radius:10px; }
+        .profile-config summary, .sms-review summary { cursor:pointer; padding:10px 16px; font-size:.85rem; border-radius:10px; }
         .profile-config button { padding-left:28px !important; }
         .profile-menu-divider { border-top:1px solid var(--border-color); margin:5px 8px; }
         .dropdown-menu button { margin:1px 0; width:100%; min-height:38px; }
@@ -1622,7 +1622,7 @@
             .form-group input + select { margin-top:8px; }
             .btn-small, .btn-cliente-opcion, .tab-btn, .btn-load-more, .modal-actions button,
             #listaClientesResumen .cliente-card .acciones button, .dropdown-menu button,
-            .profile-config summary, .rates-head button, .backup-reminder button { min-height:44px; height:auto; }
+            .profile-config summary, .sms-review summary, .rates-head button, .backup-reminder button { min-height:44px; height:auto; }
             .btn-small, #listaClientesResumen .cliente-card .acciones button { font-size:.8rem; line-height:1.25; }
             .home-activity-header button, .balance-toggle, #listaFinanzas [data-action=del-finanza] { min-height:44px; }
             #listaFinanzas [data-action=del-finanza], #btnInvertirFinanzas, #btnDictarMontoRecibo, #btnDictarMontoTransferir { min-width:44px; }
@@ -2082,6 +2082,15 @@
 
             <div id="sub-transferir" class="card" style="display:none;">
                 <h3 style="margin-bottom:10px;">📤 Registrar Transferencia</h3>
+                <details class="sms-review" style="margin-bottom:12px;">
+                    <summary>Revisar SMS de Transfermóvil (BPA)</summary>
+                    <p class="hint">Pegá un SMS de transferencia completada del Banco Popular de Ahorro. Se analiza solo en este dispositivo; no se envía ni se guarda el texto. No pegues claves, PIN ni códigos de acceso.</p>
+                    <div class="form-group"><label for="smsBpa">Texto del SMS</label><textarea id="smsBpa" rows="5" maxlength="4000" autocomplete="off" placeholder="Pegá aquí el comprobante"></textarea></div>
+                    <button type="button" class="btn-small btn-secondary" id="analizarSmsBpa">Analizar SMS</button>
+                    <p id="resultadoSmsBpa" class="hint" role="status" aria-live="polite"></p>
+                    <button type="button" class="btn-small btn-secondary" id="usarSmsBpa" hidden>Usar monto y fecha en el formulario</button>
+                    <p class="hint">Revisá la operación en el banco: un SMS no demuestra que el destinatario recibió el dinero. Elegí el cliente y escribí el destino completo. Este paso no envía ni registra una transferencia.</p>
+                </details>
                 <div class="form-group">
                     <label>Cliente</label>
                     <input type="search" id="buscarClienteTransferir" placeholder="Buscar cliente" aria-label="Buscar cliente para transferencia" autocomplete="off">
@@ -3075,6 +3084,7 @@
     }
 
     async function salirDeApp() {
+        $('smsBpa').value = ''; limpiarAnalisisSmsBpa();
         cerrarRespaldo(); cerrarFicha(); cerrarImportacion(); $('modalEstadoSync').classList.remove('open'); $('listaCopias').replaceChildren(); $('listaCopiasLocales').replaceChildren(); mostrandoArchivados = false;
         preferenciasActuales = null; preferenciasPendientes = false; versionPreferencias++;
         clearInterval(tasasTimer); tasasTimer = null; tasasActuales = null; solicitudTasas++;
@@ -3907,6 +3917,53 @@
         actualizarSaldoOperacionRecibir();
         showToast('Recibo #' + numeroOp + ' registrado - Neto: ' + formatearMoneda(neto), 'success');
         setTimeout(() => $('recibirMonto').focus(), 100);
+    }
+
+    // Interpretación limitada al formato BPA; nunca autentica un comprobante.
+    // No se conserva el texto del SMS ni el saldo o cuenta del ordenante.
+    function analizarSmsBpa(texto) {
+        if (typeof texto !== 'string' || texto.length > 4000 || !/^\s*Banco Popular de Ahorro:\s*La Transferencia fue completada\.\s*$/im.test(texto)) throw new Error('Formato BPA no reconocido o transferencia no completada.');
+        const campo = (nombre, valor) => {
+            const re = new RegExp('^[ \\t]*' + nombre + ':[ \\t]*([^\\r\\n]*)', 'gim');
+            const matches = [...texto.matchAll(re)];
+            if (matches.length !== 1 || !new RegExp('^(?:' + valor + ')$', 'i').test(matches[0][1].trim())) throw new Error('El SMS tiene datos incompletos o ambiguos.');
+            return matches[0][1].trim();
+        };
+        const fecha = campo('Fecha', '\\d{1,2}/\\d{1,2}/\\d{4}');
+        const partes = fecha.split('/').map(Number), dia = partes[0], mes = partes[1], anio = partes[2];
+        const fechaDate = new Date(Date.UTC(anio, mes - 1, dia));
+        if (anio < 2000 || anio > 2100 || fechaDate.getUTCFullYear() !== anio || fechaDate.getUTCMonth() !== mes - 1 || fechaDate.getUTCDate() !== dia) throw new Error('La fecha del SMS no es válida.');
+        const importe = campo('Monto', '\\d{1,9}\\.\\d{2} CUP');
+        const monto = Number(importe.slice(0, -4));
+        if (!Number.isFinite(monto) || monto <= 0) throw new Error('El monto del SMS no es válido.');
+        const beneficiario = campo('Beneficiario', '[0-9Xx*]{8,24}');
+        const ultimos = beneficiario.slice(-4);
+        if (!/^\d{4}$/.test(ultimos)) throw new Error('No se pudieron identificar los últimos cuatro dígitos del destino.');
+        campo('Nro\\. Transaccion', '[A-Za-z0-9-]{1,80}');
+        return { monto, fecha: anio + '-' + String(mes).padStart(2, '0') + '-' + String(dia).padStart(2, '0'), ultimos };
+    }
+    let smsBpaAnalizado = null;
+    function limpiarAnalisisSmsBpa() {
+        smsBpaAnalizado = null;
+        $('resultadoSmsBpa').textContent = '';
+        $('usarSmsBpa').hidden = true;
+    }
+    function revisarSmsBpa() {
+        limpiarAnalisisSmsBpa();
+        try {
+            smsBpaAnalizado = analizarSmsBpa($('smsBpa').value);
+            $('resultadoSmsBpa').textContent = 'Detectado: ' + smsBpaAnalizado.monto.toFixed(2) + ' CUP · fecha ' + smsBpaAnalizado.fecha + ' · destino terminado en ' + smsBpaAnalizado.ultimos + '. Comprobá los datos antes de registrar.';
+            $('usarSmsBpa').hidden = false;
+        } catch (e) { $('resultadoSmsBpa').textContent = e.message; }
+    }
+    function usarDatosSmsBpa() {
+        if (!smsBpaAnalizado) return;
+        $('transferirMonto').value = smsBpaAnalizado.monto.toFixed(2);
+        $('transferirFecha').value = smsBpaAnalizado.fecha;
+        actualizarSaldoRestanteTransferir(); actualizarAvisosDuplicados();
+        $('smsBpa').value = '';
+        limpiarAnalisisSmsBpa();
+        showToast('Monto y fecha cargados. Revisá el cliente y destino.', 'info');
     }
 
     function registrarTransferencia() {
@@ -5344,6 +5401,9 @@
         ['recibirMonto','transferirMonto','numeroDestino','recibirFecha','transferirFecha','recibirCliente','transferirCliente','destinosRecientes'].forEach(id => { $(id).addEventListener('input', actualizarAvisosDuplicados); $(id).addEventListener('change', actualizarAvisosDuplicados); });
         $('btnRegistrarRecibo').addEventListener('click', registrarRecibo);
         $('btnRegistrarTransferencia').addEventListener('click', registrarTransferencia);
+        $('smsBpa').addEventListener('input', limpiarAnalisisSmsBpa);
+        $('analizarSmsBpa').addEventListener('click', revisarSmsBpa);
+        $('usarSmsBpa').addEventListener('click', usarDatosSmsBpa);
         $('btnDictarMontoRecibo').addEventListener('click', () => iniciarDictado('recibirMonto'));
         $('btnDictarMontoTransferir').addEventListener('click', () => iniciarDictado('transferirMonto'));
 
