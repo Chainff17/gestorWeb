@@ -18,7 +18,7 @@ public final class SmsReceiver extends BroadcastReceiver {
             texto.append(parte.getMessageBody());
             if (texto.length() > 4000) return;
         }
-        try { RegistroSeguro.agregar(context, BpaParser.parse(texto.toString())); }
+        try { RegistroSeguro.agregar(context, BpaParser.parse(texto.toString())); TrabajoSync.programar(context); }
         catch (IllegalArgumentException noEsComprobante) { /* No almacenar otros SMS, incluidos códigos de acceso. */ }
         catch (Exception error) { Log.e("GestorSMS", "No se pudo guardar el comprobante. El SMS original permanece en Mensajes."); }
     }

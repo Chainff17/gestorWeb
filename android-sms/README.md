@@ -1,20 +1,26 @@
-# Gestor SMS: prototipo Android
+# Gestor SMS nube: versión de prueba
 
-**Estado: desarrollo; instalar solo para una prueba supervisada, no usar para controlar dinero todavía.** Esta primera etapa NO inicia sesión, NO envía nada a Supabase, NO sincroniza con Gestor, NO asigna clientes, NO registra movimientos y NO realiza transferencias bancarias. La sincronización, revisión por cliente, manejo de duplicados entre dispositivos y la prueba completa en un teléfono real siguen pendientes.
+El código es una **versión de prueba**, aún no auditada ni probada de extremo a extremo con un dispositivo real y una cuenta real. No ejecuta transferencias bancarias. Detecta el único formato BPA conocido y envía a una bandeja de Supabase de la misma cuenta de Gestor; en la web la persona revisa y asigna cada movimiento a un cliente. El SMS no acredita recepción del dinero.
 
-El prototipo para Android 13+ pide de forma explícita `RECEIVE_SMS`. Solo procesa SMS nuevos cuyo remitente sea `PAGOXMOVIL` y que coincidan con el formato BPA de transferencia completada. Guarda en el almacenamiento privado una lista cifrada con Android Keystore: fecha, importe CUP, últimos cuatro del beneficiario e identificador de operación; no conserva el cuerpo del SMS ni la cuenta del ordenante. No pide `READ_SMS` ni accede a mensajes anteriores. El filtrado por remitente y texto **no verifica la autenticidad** del SMS ni la acreditación al beneficiario. Los mensajes no reconocidos permanecen en la aplicación de SMS, sin entrar en la lista. No se deben enviar PIN, matrices o códigos de verificación.
+## Seguridad y continuidad
 
-La lista se puede borrar de forma explícita y no se restaurará al desinstalar: `allowBackup=false`, sin nube. Aún no se han comprobado los permisos restringidos, entrega en segundo plano, almacenamiento cifrado ni diferentes dispositivos en Android real. La identificación de duplicados locales solo omite registros idénticos; no elimina registros con referencia coincidente y datos diferentes.
+- El APK nuevo tiene ID `com.gestorweb.sms.nube`, distinto del prototipo `com.gestorweb.sms`, para poder instalarlos simultáneamente sin borrar su lista. **No desinstalar ni borrar datos del prototipo.** Como la firma de depuración no es estable, tampoco garantiza actualizaciones de este segundo APK; no es apropiado para producción.
+- `RECEIVE_SMS` solo se solicita para SMS nuevos. Se procesan únicamente mensajes de `PAGOXMOVIL` y el patrón BPA de transferencia completada.
+- `READ_SMS` es independiente y se solicita solamente al elegir importar SMS anteriores, tras explicar el propósito. El teléfono filtra el remitente y los últimos 30 días. Si no se concede, se pueden pegar SMS individuales en el dispositivo. No se conservan ni transmiten SMS completos ni ordenantes, PIN o códigos de verificación. No garantiza que los registros viejos se recuperen si el SMS ya no está en la bandeja.
+- Se guarda en privado, cifrado con Android Keystore: fecha, monto CUP, últimos cuatro dígitos del destino, referencia y estado de envío. La app conserva los registros locales tras enviarlos. El acceso y el token de renovación se guardan cifrados; no se almacena la contraseña. `allowBackup=false`: desinstalar borra datos y claves locales.
+- La cuenta es la misma elegida por el usuario y tiene acceso completo a Gestor. La sesión queda vinculada al primer usuario para evitar enviar los registros a otra cuenta. No usar contraseñas bancarias ni tarjeta matriz. El cierre de sesión, desvinculación y cambio de cuenta todavía no están implementados; para revocar sesiones puede utilizarse el proveedor de autenticación.
+- El envío en segundo plano usa JobScheduler; Android puede retrasarlo o limitarlo. Al abrir la app también se puede usar «Sincronizar ahora». Si un envío falla, permanece pendiente; respuestas repetidas se deduplican por cuenta y referencia. Una referencia igual con datos diferentes no se acepta y no se marca como enviada.
+- Se requiere la migración `202612030004_sms_bpa.sql`. Las filas están aisladas por usuario mediante RLS. El registro en el snapshot financiero y el cambio de estado se hacen en una transacción con comprobación de revisión. Un posible duplicado manual requiere revisión humana.
+- Si hay una captura de pantalla, ocultar montos, referencias y números de tarjetas. El remitente y el formato no verifican la autenticidad ni la acreditación del pago.
 
-## Comprobaciones
+## Compilación y pruebas
 
-Se requiere JDK 17, Gradle 8.10.2, Android SDK 35 y Android Gradle Plugin 8.7.3. Desde esta carpeta, `gradle :app:assembleDebug` compila una versión de desarrollo, que **no es una versión de distribución**. La acción de GitHub compila y prueba el analizador con datos sintéticos y conserva temporalmente un APK de depuración como artefacto para una prueba interna. La firma de depuración no es estable para actualizaciones y no debe usarse para distribución. El APK de producción deberá firmarse y verificarse mediante un proceso seguro, tras una prueba en dispositivo y revisión de seguridad.
+Requiere JDK 17, Gradle 8.10.2, Android SDK 35 y AGP 8.7.3. Ejecutar `gradle :app:assembleDebug`. La acción de GitHub corre pruebas del analizador y genera un APK de depuración temporal; no constituye una versión de distribución ni sustituye una prueba real de permisos, sincronización y conflictos. La firma de producción debe guardarse fuera del repositorio.
 
-## Prueba supervisada en Android
+## Prueba controlada
 
-1. Instalar únicamente el APK de depuración proporcionado para esta prueba. Es un prototipo no auditado; nunca introducir contraseñas ni PIN.
-2. Abrir la app y pulsar «Probar con datos inventados». El resultado no se guarda ni envía; esto solo prueba el analizador y la pantalla, no la recepción de SMS.
-3. Solo si se acepta el acceso, pulsar «Habilitar recepción de SMS» y aceptar el permiso. Si Android bloquea la instalación o el permiso, no eludir las protecciones: informar del mensaje mostrado.
-4. Esperar un SMS BPA compatible de una operación legítima que ya se iba a realizar. No hace falta transferir dinero únicamente para probar. La app no lee mensajes recibidos antes de conceder el permiso.
-5. Abrir la app y pulsar «Actualizar lista». Comparar fecha, monto y últimos cuatro dígitos con el SMS, sin compartir mensajes o datos sensibles. Los registros siguen únicamente en el teléfono y no confirman que el dinero llegó al destinatario.
-6. Para borrar los datos de prueba, usar «Borrar lista local de prueba» o desinstalar. Los SMS originales no se borran. No compartir capturas con datos bancarios sin ocultarlos.
+1. Conservar la app de prueba anterior y todos los SMS originales; instalar la nueva como app distinta únicamente para pruebas supervisadas.
+2. Pulsar «Probar con datos inventados» para validar pantalla y analizador, sin dinero ni SMS. Esta prueba no verifica red ni permisos.
+3. Si se acepta, habilitar recepción de SMS nuevos. Para recuperar SMS anteriores de hasta 30 días, pulsar «Importar SMS BPA de los últimos 30 días» y conceder `READ_SMS`; si Android lo deniega, pegar uno por uno los SMS compatibles. Nunca pegar PIN o códigos de acceso. No hacer transferencias solo para probar.
+4. Iniciar sesión con la cuenta **de Gestor**, no una contraseña bancaria, y probar «Sincronizar ahora». Conservar ambas aplicaciones y los SMS originales hasta verificar cada movimiento en la nube.
+5. En Gestor, Operaciones → «Transferencias BPA pendientes», revisar y asignar cliente. Revisar el saldo antes de confirmar. Comprobar en el banco la acreditación. No enviar capturas con datos privados.

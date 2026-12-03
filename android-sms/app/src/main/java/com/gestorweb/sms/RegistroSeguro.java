@@ -63,6 +63,33 @@ final class RegistroSeguro {
         item.put("destino", m.destinoFinal); item.put("transaccion", m.transaccion);
         lista.put(item); escribir(c, lista); return true;
     }
+    static synchronized void marcarEnviado(Context c, JSONObject buscado, String uid) throws Exception {
+        JSONArray lista=leer(c);
+        for(int i=0;i<lista.length();i++) {
+            JSONObject item=lista.getJSONObject(i);
+            if(item.optString("fecha").equals(buscado.optString("fecha")) && item.optString("monto").equals(buscado.optString("monto"))
+                    && item.optString("destino").equals(buscado.optString("destino")) && item.optString("transaccion").equals(buscado.optString("transaccion"))) {
+                item.put("enviadoUid",uid); escribir(c,lista); return;
+            }
+        }
+        throw new IllegalStateException("El registro cambió durante el envío");
+    }
     static synchronized void borrar(Context c) throws Exception { escribir(c, new JSONArray()); }
+    static synchronized JSONObject sesion(Context c) throws Exception {
+        File f = new File(c.getFilesDir(), "sesion.enc"); if (!f.exists()) return null;
+        JSONObject e = new JSONObject(new String(new AtomicFile(f).readFully(), java.nio.charset.StandardCharsets.UTF_8));
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE, clave(), new GCMParameterSpec(128, Base64.decode(e.getString("iv"), Base64.NO_WRAP)));
+        return new JSONObject(new String(cipher.doFinal(Base64.decode(e.getString("datos"), Base64.NO_WRAP)), java.nio.charset.StandardCharsets.UTF_8));
+    }
+    static synchronized void guardarSesion(Context c, JSONObject sesion) throws Exception {
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE, clave());
+        JSONObject e = new JSONObject(); e.put("iv", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP));
+        e.put("datos", Base64.encodeToString(cipher.doFinal(sesion.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)), Base64.NO_WRAP));
+        AtomicFile file = new AtomicFile(new File(c.getFilesDir(), "sesion.enc")); FileOutputStream out = null;
+        try { out = file.startWrite(); out.write(e.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)); file.finishWrite(out); }
+        catch (Exception ex) { if (out != null) file.failWrite(out); throw ex; }
+    }
+    // Registros nunca se eliminan durante el envío: la nube rechaza reintentos duplicados.
     private RegistroSeguro() { }
 }
