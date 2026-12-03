@@ -31,5 +31,12 @@ jobs:
           mkdir -p /tmp/gestor-android-test
           javac -encoding UTF-8 -d /tmp/gestor-android-test app/src/main/java/com/gestorweb/sms/BpaParser.java tests/ParserTest.java
           java -cp /tmp/gestor-android-test ParserTest
-      - name: Compilar versión de desarrollo (sin publicar APK)
+      - name: Compilar versión de desarrollo
         run: gradle --no-daemon :app:assembleDebug
+      - name: Guardar APK solo para prueba interna
+        uses: actions/upload-artifact@v4
+        with:
+          name: gestor-sms-debug
+          path: android-sms/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7

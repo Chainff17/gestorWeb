@@ -33,6 +33,18 @@ public final class MainActivity extends Activity {
                 .setMessage("Android permitirá recibir mensajes nuevos. Solo procesamos el formato indicado; no se envía nada ni se guarda el SMS completo. Podés quitar el permiso en Ajustes.")
                 .setNegativeButton("Cancelar", null).setPositiveButton("Continuar", (dialog, which) -> requestPermissions(new String[]{Manifest.permission.RECEIVE_SMS}, 41)).show();
         }); root.addView(permiso);
+        Button prueba = new Button(this); prueba.setText("Probar con datos inventados");
+        prueba.setOnClickListener(v -> {
+            String ejemplo = "Banco Popular de Ahorro: La Transferencia fue completada.\nFecha: 2/12/2025\nBeneficiario: 9234XXXXXXXX1111\nMonto: 50.25 CUP\nNro. Transaccion: PRUEBA123";
+            try {
+                BpaParser.Movimiento m = BpaParser.parse(ejemplo);
+                new AlertDialog.Builder(this).setTitle("Prueba con datos inventados")
+                    .setMessage("Analizador: correcto. Ejemplo: " + m.importe + " CUP · " + m.fecha + ". No es una operación real y no se guardó ni envió nada. Esto no prueba la recepción de SMS.")
+                    .setPositiveButton("Entendido", null).show();
+            } catch (IllegalArgumentException error) {
+                new AlertDialog.Builder(this).setTitle("Prueba fallida").setMessage("No se pudo interpretar el ejemplo. No se guardó nada.").setPositiveButton("Cerrar", null).show();
+            }
+        }); root.addView(prueba);
         Button actualizar = new Button(this); actualizar.setText("Actualizar lista"); actualizar.setOnClickListener(v -> actualizar()); root.addView(actualizar);
         lista = new TextView(this); lista.setTextSize(16); lista.setPadding(0,pad,0,pad); lista.setGravity(Gravity.START); root.addView(lista);
         Button borrar = new Button(this); borrar.setText("Borrar lista local de prueba");
