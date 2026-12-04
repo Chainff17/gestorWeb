@@ -4766,12 +4766,23 @@
         if (!cliente) { showToast('Cliente no encontrado.', 'error'); return; }
         const sesionId = usuarioActual && usuarioActual.id;
         let ref = t.referenciaBpa || null, monedero = t.idMonederoBpa || null;
-        // Las operaciones antiguas ya tenían la referencia en la bandeja, pero no en el snapshot.
-        if (t.smsBpaId && !ref && sb && sesionId) {
+        // El original permanece en la bandeja aislada por cuenta, no en el snapshot ni en copias locales.
+        if (t.smsBpaId && sb && sesionId) {
             try {
-                const {data,error} = await sb.from('gestor_sms_bpa').select('referencia,id_monedero').eq('id',t.smsBpaId).eq('user_id',sesionId).maybeSingle();
-                if (!error && data && usuarioActual && usuarioActual.id === sesionId) { ref=data.referencia || null; monedero=data.id_monedero || null; }
-            } catch (_) { /* La referencia puede no estar disponible sin conexión. */ }
+                const {data,error} = await sb.from('gestor_sms_bpa').select('texto_original,referencia,id_monedero').eq('id',t.smsBpaId).eq('user_id',sesionId).maybeSingle();
+                if (!usuarioActual || usuarioActual.id !== sesionId) return;
+                if (error || !data) { showToast('No se pudo consultar el SMS original. Revisá la conexión.', 'error'); return; }
+                if (typeof data.texto_original === 'string' && data.texto_original.length) {
+                    const original = data.texto_original;
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        try { await navigator.clipboard.writeText(original); showToast('SMS original copiado. Verificá sus datos en el banco.', 'success'); }
+                        catch (_) { copiarConFallback(original); }
+                    } else copiarConFallback(original);
+                    return;
+                }
+                ref = data.referencia || ref; monedero = data.id_monedero || monedero;
+                showToast('No se guardó el SMS original; se copiará un resumen, no el mensaje bancario.', 'info');
+            } catch (_) { showToast('No se pudo consultar el SMS original. Revisá la conexión.', 'error'); return; }
         }
         if (!usuarioActual || usuarioActual.id !== sesionId) return;
         // Nunca reconstruir un SMS bancario ni inventar ordenante, saldo o referencias.

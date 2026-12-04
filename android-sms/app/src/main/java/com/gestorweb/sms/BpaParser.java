@@ -58,5 +58,19 @@ public final class BpaParser {
         String ref=campo(sms,"Id Transaccion","[A-Za-z0-9-]{1,80}\\.?").replaceFirst("\\.$","");
         return new Movimiento(fechaExterna.toString(),fuenteExterna,monto,destino.substring(destino.length()-4),ref,"monedero",destino,id);
     }
+    /** Solo permite el texto íntegro si todas las líneas corresponden a los formatos conocidos.
+     * Una línea desconocida se descarta de la copia íntegra, no del movimiento extraído. */
+    public static String originalSeguro(String sms) {
+        String[] lineas = sms.split("\\r?\\n", -1);
+        String permitida = "(?i)^(?:Banco Popular de Ahorro:[ \\t]*(?:La Transferencia fue completada\\.|La recarga de la cuenta CUP se realizo con exito\\.)|Fecha:[ \\t]*[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}|Beneficiario:[ \\t]*[0-9Xx*]{8,24}|Ordenante:[ \\t]*[0-9Xx*]{8,24}|Monto:[ \\t]*[0-9]{1,9}\\.[0-9]{2} CUP|Nro\\. Transaccion:[ \\t]*[A-Za-z0-9-]{1,80}|movil del monedero recargado:[ \\t]*(?:53)?[0-9]{8}|Importe Recargado:[ \\t]*[0-9]{1,9}\\.[0-9]{2} CUP\\.?|Id Monedero:[ \\t]*[A-Za-z0-9-]{1,80}\\.?|Id Transaccion:[ \\t]*[A-Za-z0-9-]{1,80}\\.?|Saldo restante:[ \\t]*(?:CR[ \\t]+)?[0-9]{1,12}\\.[0-9]{2} CUP\\.?|\\.?[ \\t]*Gracias por utilizar nuestros servicios\\.)$";
+        for (String linea : lineas) {
+            String limpia=linea.trim();
+            if (!lineaSegura(limpia, permitida)) return null;
+        }
+        return sms;
+    }
+    private static boolean lineaSegura(String linea, String permitida) {
+        return linea.isEmpty() || linea.matches(permitida);
+    }
     private BpaParser() { }
 }
