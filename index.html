@@ -3885,7 +3885,7 @@
                         <button class="btn-icono" data-action="share-comprobante" data-id="${t.id}" data-tipo="transferencia" title="Compartir comprobante" aria-label="Compartir comprobante">↗️</button>
                         <button class="btn-icono" data-action="pdf-comprobante" data-id="${t.id}" data-tipo="transferencia" title="Descargar comprobante PDF" aria-label="Descargar comprobante PDF">📄</button>
                         <button class="btn-icono btn-editar-icono" data-action="edit-op" data-id="${t.id}" data-tipo="transferencia" title="Editar" aria-label="Editar transferencia">✏️</button>
-                        <button class="btn-icono btn-copiar-icono" data-action="copy-transfer" data-id="${t.id}" title="Copiar mensaje BPA" aria-label="Copiar mensaje">📋</button>
+                        <button class="btn-icono btn-copiar-icono" data-action="copy-transfer" data-id="${t.id}" title="Copiar mensaje adaptado" aria-label="Copiar mensaje adaptado">📋</button>
                         <button class="btn-icono btn-eliminar-icono" data-action="del-transfer" data-id="${t.id}" title="Eliminar" aria-label="Eliminar transferencia">🗑️</button>
                     </div>
                 </div>`;
@@ -4258,7 +4258,7 @@
             }
             let acciones = '<button class="btn-icono" data-action="share-comprobante" data-id="' + esc(op.id) + '" data-tipo="' + op.tipo + '" title="Compartir comprobante" aria-label="Compartir comprobante">↗️</button>' + '<button class="btn-icono" data-action="pdf-comprobante" data-id="' + esc(op.id) + '" data-tipo="' + op.tipo + '" title="Descargar comprobante PDF" aria-label="Descargar comprobante PDF">📄</button>' + '<button class="btn-icono btn-editar-icono" data-action="edit-op" data-id="' + op.id + '" data-tipo="' + op.tipo + '" title="Editar" aria-label="Editar">✏️</button>';
             if (op.tipo === 'transferencia') {
-                acciones += '<button class="btn-icono btn-copiar-icono" data-action="copy-transfer" data-id="' + op.id + '" title="Copiar mensaje BPA" aria-label="Copiar">📋</button>';
+                acciones += '<button class="btn-icono btn-copiar-icono" data-action="copy-transfer" data-id="' + op.id + '" title="Copiar mensaje adaptado" aria-label="Copiar mensaje adaptado">📋</button>';
             }
             acciones += '<button class="btn-icono btn-eliminar-icono" data-action="' + (op.tipo === 'recibo' ? 'del-recibo' : 'del-transfer') + '" data-id="' + op.id + '" title="Eliminar" aria-label="Eliminar">🗑️</button>';
 
@@ -4759,6 +4759,20 @@
         return numero;
     }
 
+    // La copia se identifica como adaptada; el SMS original nunca se modifica.
+    function saldoClienteEnCopia(t) {
+        if (!numeroFinancieroValido(t.saldoAntes) || !numeroFinancieroValido(t.monto)) throw new Error('El saldo de esta operación no está disponible.');
+        const saldo = Number(t.saldoAntes) - Number(t.monto);
+        if (!Number.isFinite(saldo)) throw new Error('El saldo de esta operación no está disponible.');
+        return (Object.is(saldo, -0) ? 0 : saldo).toFixed(2);
+    }
+    function adaptarSaldoSms(original, t) {
+        const saldo = saldoClienteEnCopia(t);
+        const linea = /^[ \t]*Saldo restante[ \t]*:[ \t]*(?:CR[ \t]+)?[0-9]{1,12}\.[0-9]{2} CUP\.?[ \t]*(?=\r?$)/gim;
+        if ([...original.matchAll(linea)].length !== 1) throw new Error('No se encontró una única línea de saldo reconocible en el SMS. No se copió.');
+        return 'Mensaje adaptado por Gestor; saldo del cliente, no saldo bancario.\n' +
+            original.replace(linea, 'Saldo restante del cliente en Gestor: ' + saldo + ' CUP');
+    }
     async function copiarMensajeTransferencia(id) {
         const t = state.transferencias.find(x => x.id === id);
         if (!t) { showToast('Transferencia no encontrada.', 'error'); return; }
@@ -4769,15 +4783,20 @@
         // El original permanece en la bandeja aislada por cuenta, no en el snapshot ni en copias locales.
         if (t.smsBpaId && sb && sesionId) {
             try {
-                const {data,error} = await sb.from('gestor_sms_bpa').select('texto_original,referencia,id_monedero').eq('id',t.smsBpaId).eq('user_id',sesionId).maybeSingle();
+                const {data,error} = await sb.from('gestor_sms_bpa').select('texto_original,referencia,id_monedero,monto').eq('id',t.smsBpaId).eq('user_id',sesionId).maybeSingle();
                 if (!usuarioActual || usuarioActual.id !== sesionId) return;
                 if (error || !data) { showToast('No se pudo consultar el SMS original. Revisá la conexión.', 'error'); return; }
                 if (typeof data.texto_original === 'string' && data.texto_original.length) {
-                    const original = data.texto_original;
+                    const actual = state.transferencias.find(x => x.id === id);
+                    if (!actual || actual.smsBpaId !== t.smsBpaId) { showToast('La operación cambió. Volvé a intentar.', 'error'); return; }
+                    if (!numeroFinancieroValido(data.monto) || !numeroFinancieroValido(actual.monto) || Number(data.monto) !== Number(actual.monto)) { showToast('El importe de la operación difiere del SMS. Revisalo antes de copiar.', 'error'); return; }
+                    let adaptado;
+                    try { adaptado = adaptarSaldoSms(data.texto_original, actual); }
+                    catch (e) { showToast(e.message, 'error'); return; }
                     if (navigator.clipboard && navigator.clipboard.writeText) {
-                        try { await navigator.clipboard.writeText(original); showToast('SMS original copiado. Verificá sus datos en el banco.', 'success'); }
-                        catch (_) { copiarConFallback(original); }
-                    } else copiarConFallback(original);
+                        try { await navigator.clipboard.writeText(adaptado); showToast('Mensaje adaptado copiado con saldo del cliente en Gestor.', 'success'); }
+                        catch (_) { copiarConFallback(adaptado); }
+                    } else copiarConFallback(adaptado);
                     return;
                 }
                 ref = data.referencia || ref; monedero = data.id_monedero || monedero;
@@ -4786,10 +4805,13 @@
         }
         if (!usuarioActual || usuarioActual.id !== sesionId) return;
         // Nunca reconstruir un SMS bancario ni inventar ordenante, saldo o referencias.
+        let saldoResumen;
+        try { saldoResumen = saldoClienteEnCopia(t); } catch (e) { showToast(e.message, 'error'); return; }
         const lineas = ['Resumen interno de Gestor (no es un comprobante bancario)',
             'Cliente: ' + cliente.nombre,
             'Fecha registrada: ' + fechaLocalISO(t.fecha) + (t.fechaFuenteBpa === 'recepcion' ? ' (recepción del SMS)' : t.fechaFuenteBpa === 'usuario' ? ' (indicada por usuario)' : ''),
-            'Importe registrado: ' + Number(t.monto).toFixed(2) + ' CUP'];
+            'Importe registrado: ' + Number(t.monto).toFixed(2) + ' CUP',
+            'Saldo restante del cliente en Gestor: ' + saldoResumen + ' CUP'];
         if (t.tipoDestino === 'monedero') {
             lineas.push('Móvil del monedero: ' + (t.numeroDestino || 'no disponible'));
             lineas.push('Id Monedero: ' + (monedero || 'no disponible'));
