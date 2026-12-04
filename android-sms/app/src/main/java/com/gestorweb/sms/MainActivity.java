@@ -28,14 +28,14 @@ public final class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this); scroll.addView(root); setContentView(scroll);
         TextView titulo = new TextView(this); titulo.setText("Gestor SMS · prueba local"); titulo.setTextSize(24); titulo.setTextColor(Color.rgb(0,100,72)); root.addView(titulo);
         TextView info = new TextView(this);
-        info.setText("Esta versión de prueba puede enviar los comprobantes a tu cuenta de Gestor cuando tenga internet. Con tu permiso, revisa SMS nuevos de PAGOXMOVIL y guarda solo comprobantes BPA compatibles. Solo consulta SMS anteriores si usás la opción de importarlos y autorizás el permiso adicional. No guarda el texto completo, claves bancarias ni PIN.\n\nUn SMS no demuestra que el dinero llegó al destinatario. Verificá en el banco. El teléfono debe permanecer encendido.");
+        info.setText("Esta versión de prueba puede enviar los comprobantes a tu cuenta de Gestor cuando tenga internet. Con tu permiso, revisa SMS nuevos de PAGOXMOVIL y guarda solo comprobantes BPA compatibles. Solo consulta SMS anteriores si usás la opción de importarlos y autorizás el permiso adicional. Puede guardar y enviar el texto completo de comprobantes compatibles, incluidos saldo y datos bancarios, a la cuenta de Gestor. Solo se guarda el original si todas sus líneas tienen un formato conocido; de lo contrario, solo se conservan los datos reconocidos. No pegues PIN ni códigos de acceso.\n\nUn SMS no demuestra que el dinero llegó al destinatario. Verificá en el banco. El teléfono debe permanecer encendido.");
         info.setTextSize(16); info.setPadding(0,pad,0,pad); root.addView(info);
         estado = new TextView(this); estado.setTextSize(16); root.addView(estado);
         Button permiso = new Button(this); permiso.setText("Habilitar recepción de SMS");
         permiso.setOnClickListener(v -> {
             if (checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED) { actualizar(); return; }
             new AlertDialog.Builder(this).setTitle("Permiso para recibir SMS")
-                .setMessage("Android permitirá recibir mensajes nuevos. Solo procesamos el formato indicado; no se envía nada ni se guarda el SMS completo. Podés quitar el permiso en Ajustes.")
+                .setMessage("Android permitirá recibir mensajes nuevos. Los comprobantes compatibles pueden guardarse completos y enviarse a la cuenta de Gestor, incluyendo saldo y datos bancarios. Las líneas desconocidas impiden guardar el texto completo. No pegues claves ni códigos. Podés quitar el permiso en Ajustes.")
                 .setNegativeButton("Cancelar", null).setPositiveButton("Continuar", (dialog, which) -> requestPermissions(new String[]{Manifest.permission.RECEIVE_SMS}, 41)).show();
         }); root.addView(permiso);
         Button prueba = new Button(this); prueba.setText("Probar con datos inventados");
@@ -53,7 +53,7 @@ public final class MainActivity extends Activity {
         resultadoImportacion = new TextView(this); resultadoImportacion.setTextSize(16); root.addView(resultadoImportacion);
         Button anteriores = new Button(this); anteriores.setText("Importar SMS BPA de los últimos 30 días");
         anteriores.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("Revisar SMS anteriores")
-            .setMessage("Solo con tu permiso se consultará la bandeja SMS de este teléfono, filtrando por PAGOXMOVIL de los últimos 30 días. Solo se guardarán los datos de transferencias y recargas BPA reconocidas, incluyendo referencias y el móvil del monedero. Los SMS originales no se modificarán. Después podrás retirar el permiso en Ajustes.")
+            .setMessage("Solo con tu permiso se consultará la bandeja SMS de este teléfono, filtrando por PAGOXMOVIL de los últimos 30 días. Los comprobantes compatibles pueden guardarse y enviarse completos, incluyendo saldo y datos bancarios. Los SMS originales no se modificarán. Después podrás retirar el permiso en Ajustes.")
             .setNegativeButton("Cancelar", null).setPositiveButton("Continuar", (dialog, which) -> {
                 if(checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED) importarAnteriores();
                 else requestPermissions(new String[]{Manifest.permission.READ_SMS}, 42);
@@ -64,8 +64,8 @@ public final class MainActivity extends Activity {
         importarUno.setOnClickListener(v -> {
             String texto=smsManual.getText().toString(); smsManual.setText("");
             try { java.time.LocalDate fecha = fechaManual.getText().toString().trim().isEmpty() ? null : java.time.LocalDate.parse(fechaManual.getText().toString().trim());
-                boolean nuevo=RegistroSeguro.agregar(this, BpaParser.parse(texto,fecha,"usuario")); TrabajoSync.programar(this); actualizar();
-                resultadoImportacion.setText(nuevo ? "Comprobante reconocido. Se conserva en la lista local y se enviará al conectar la cuenta." : "Ese comprobante idéntico ya está en la lista local.");
+                boolean nuevo=RegistroSeguro.agregar(this, BpaParser.parse(texto,fecha,"usuario"), BpaParser.originalSeguro(texto)); TrabajoSync.programar(this); actualizar();
+                resultadoImportacion.setText(nuevo ? (BpaParser.originalSeguro(texto) == null ? "Comprobante reconocido, pero su texto completo no se guardó por contener líneas no verificadas." : "Comprobante reconocido con texto completo. Se enviará al conectar la cuenta.") : "Ese comprobante idéntico ya está en la lista local.");
             } catch(IllegalArgumentException | java.time.DateTimeException e) { resultadoImportacion.setText("Formato o fecha inválidos. Para monedero indicá la fecha del SMS. No se guardó el mensaje."); }
             catch(Exception e) { resultadoImportacion.setText("No se pudo guardar el comprobante. Conservá el SMS original."); }
         }); root.addView(importarUno);
@@ -107,7 +107,7 @@ public final class MainActivity extends Activity {
             StringBuilder texto = new StringBuilder("Pendientes solo en este teléfono:\n\n");
             for (int i=datos.length()-1; i>=0; i--) {
                 JSONObject item=datos.getJSONObject(i);
-                texto.append(item.getString("fecha")).append(" · ").append(item.getString("monto")).append(" CUP\nDestino terminado en ").append(item.getString("destino")).append(item.has("enviadoUid") ? " · Enviado a Gestor\n\n" : " · Pendiente de envío\n\n");
+                texto.append(item.getString("fecha")).append(" · ").append(item.getString("monto")).append(" CUP\nDestino terminado en ").append(item.getString("destino")).append(item.has("textoOriginal") ? " · Original disponible" : " · Sin texto original completo").append(item.has("enviadoUid") ? " · Enviado a Gestor\n\n" : " · Pendiente de envío\n\n");
             }
             lista.setText(texto.toString());
         } catch (Exception e) { lista.setText("No se puede leer la lista cifrada. Los SMS originales permanecen en Mensajes."); }
@@ -123,7 +123,7 @@ public final class MainActivity extends Activity {
                     if(cursor==null) throw new IllegalStateException();
                     while(cursor.moveToNext()) {
                         revisados++;
-                        try { if(RegistroSeguro.agregar(getApplicationContext(),BpaParser.parse(cursor.getString(0), java.time.Instant.ofEpochMilli(cursor.getLong(1)).atZone(java.time.ZoneId.systemDefault()).toLocalDate(), "recepcion"))) agregados++; }
+                        try { if(RegistroSeguro.agregar(getApplicationContext(),BpaParser.parse(cursor.getString(0), java.time.Instant.ofEpochMilli(cursor.getLong(1)).atZone(java.time.ZoneId.systemDefault()).toLocalDate(), "recepcion"), BpaParser.originalSeguro(cursor.getString(0)))) agregados++; }
                         catch(IllegalArgumentException otro) { /* no conservar otros mensajes */ }
                     }
                 }

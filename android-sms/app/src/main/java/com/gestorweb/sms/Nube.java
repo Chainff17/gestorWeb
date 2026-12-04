@@ -63,7 +63,8 @@ final class Nube {
             params.put("p_fecha_fuente",item.optString("fechaFuente","sms"));
             params.put("p_destino_completo",item.has("destinoCompleto") ? item.getString("destinoCompleto") : JSONObject.NULL);
             params.put("p_id_monedero",item.has("idMonedero") ? item.getString("idMonedero") : JSONObject.NULL);
-            JSONObject respuesta=post("/rest/v1/rpc/gestor_recibir_sms_bpa_v2",params,sesion.getString("access"));
+            params.put("p_texto_original",item.has("textoOriginal") ? item.getString("textoOriginal") : JSONObject.NULL);
+            JSONObject respuesta=post("/rest/v1/rpc/gestor_recibir_sms_bpa_v3",params,sesion.getString("access"));
             if (!respuesta.optBoolean("ok",false)) { conflicto=true; continue; }
             RegistroSeguro.marcarEnviado(c,item,sesion.getString("uid")); enviados++;
         }

@@ -15,7 +15,7 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
-/** Datos mínimos, cifrados en el almacenamiento privado del dispositivo. */
+/** Comprobantes cifrados en el almacenamiento privado del dispositivo. */
 final class RegistroSeguro {
     private static final String ALIAS = "gestor_sms_pendientes_v1";
     private static SecretKey clave() throws Exception {
@@ -50,7 +50,7 @@ final class RegistroSeguro {
             archivo.finishWrite(out);
         } catch (Exception e) { if (out != null) archivo.failWrite(out); throw e; }
     }
-    static synchronized boolean agregar(Context c, BpaParser.Movimiento m) throws Exception {
+    static synchronized boolean agregar(Context c, BpaParser.Movimiento m, String original) throws Exception {
         JSONArray lista = leer(c);
         for (int i = 0; i < lista.length(); i++) {
             JSONObject item = lista.getJSONObject(i);
@@ -58,7 +58,11 @@ final class RegistroSeguro {
             if (item.optString("fecha").equals(m.fecha) && item.optString("transaccion").equals(m.transaccion)
                     && item.optString("monto").equals(m.importe) && item.optString("destino").equals(m.destinoFinal)
                     && item.optString("tipo", "tarjeta").equals(m.tipo) && item.optString("idMonedero", "").equals(m.idMonedero == null ? "" : m.idMonedero)
-                    && item.optString("destinoCompleto", "").equals(m.destinoCompleto == null ? "" : m.destinoCompleto)) return false;
+                    && item.optString("destinoCompleto", "").equals(m.destinoCompleto == null ? "" : m.destinoCompleto)) {
+                if (original != null && !item.has("textoOriginal")) { item.put("textoOriginal",original); item.remove("enviadoUid"); escribir(c,lista); return true; }
+                if (original == null || original.equals(item.optString("textoOriginal", ""))) return false;
+                throw new IllegalStateException("Texto original diferente para la misma referencia");
+            }
         }
         JSONObject item = new JSONObject();
         item.put("fecha", m.fecha); item.put("monto", m.importe);
@@ -66,6 +70,7 @@ final class RegistroSeguro {
         item.put("tipo",m.tipo); item.put("fechaFuente",m.fechaFuente);
         if (m.destinoCompleto != null) item.put("destinoCompleto",m.destinoCompleto);
         if (m.idMonedero != null) item.put("idMonedero",m.idMonedero);
+        if (original != null) item.put("textoOriginal",original);
         lista.put(item); escribir(c, lista); return true;
     }
     static synchronized void marcarEnviado(Context c, JSONObject buscado, String uid) throws Exception {
@@ -76,7 +81,8 @@ final class RegistroSeguro {
                     && item.optString("destino").equals(buscado.optString("destino")) && item.optString("transaccion").equals(buscado.optString("transaccion"))
                     && item.optString("tipo", "tarjeta").equals(buscado.optString("tipo", "tarjeta"))
                     && item.optString("idMonedero", "").equals(buscado.optString("idMonedero", ""))
-                    && item.optString("destinoCompleto", "").equals(buscado.optString("destinoCompleto", ""))) {
+                    && item.optString("destinoCompleto", "").equals(buscado.optString("destinoCompleto", ""))
+                    && item.optString("textoOriginal", "").equals(buscado.optString("textoOriginal", ""))) {
                 item.put("enviadoUid",uid); escribir(c,lista); return;
             }
         }
