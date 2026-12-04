@@ -56,11 +56,16 @@ final class RegistroSeguro {
             JSONObject item = lista.getJSONObject(i);
             // Descartar solo duplicados idénticos; una referencia con datos distintos se conserva para revisión.
             if (item.optString("fecha").equals(m.fecha) && item.optString("transaccion").equals(m.transaccion)
-                    && item.optString("monto").equals(m.importe) && item.optString("destino").equals(m.destinoFinal)) return false;
+                    && item.optString("monto").equals(m.importe) && item.optString("destino").equals(m.destinoFinal)
+                    && item.optString("tipo", "tarjeta").equals(m.tipo) && item.optString("idMonedero", "").equals(m.idMonedero == null ? "" : m.idMonedero)
+                    && item.optString("destinoCompleto", "").equals(m.destinoCompleto == null ? "" : m.destinoCompleto)) return false;
         }
         JSONObject item = new JSONObject();
         item.put("fecha", m.fecha); item.put("monto", m.importe);
         item.put("destino", m.destinoFinal); item.put("transaccion", m.transaccion);
+        item.put("tipo",m.tipo); item.put("fechaFuente",m.fechaFuente);
+        if (m.destinoCompleto != null) item.put("destinoCompleto",m.destinoCompleto);
+        if (m.idMonedero != null) item.put("idMonedero",m.idMonedero);
         lista.put(item); escribir(c, lista); return true;
     }
     static synchronized void marcarEnviado(Context c, JSONObject buscado, String uid) throws Exception {
@@ -68,7 +73,10 @@ final class RegistroSeguro {
         for(int i=0;i<lista.length();i++) {
             JSONObject item=lista.getJSONObject(i);
             if(item.optString("fecha").equals(buscado.optString("fecha")) && item.optString("monto").equals(buscado.optString("monto"))
-                    && item.optString("destino").equals(buscado.optString("destino")) && item.optString("transaccion").equals(buscado.optString("transaccion"))) {
+                    && item.optString("destino").equals(buscado.optString("destino")) && item.optString("transaccion").equals(buscado.optString("transaccion"))
+                    && item.optString("tipo", "tarjeta").equals(buscado.optString("tipo", "tarjeta"))
+                    && item.optString("idMonedero", "").equals(buscado.optString("idMonedero", ""))
+                    && item.optString("destinoCompleto", "").equals(buscado.optString("destinoCompleto", ""))) {
                 item.put("enviadoUid",uid); escribir(c,lista); return;
             }
         }
