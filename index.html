@@ -3982,7 +3982,7 @@
         const id = usuarioActual.id, solicitud = ++solicitudSms;
         $('estadoSmsPendientes').textContent = 'Consultando pendientes…';
         try {
-            const {data, error} = await sb.from('gestor_sms_bpa').select('id,fecha,monto,destino,estado').eq('user_id',id).eq('estado','pendiente').order('created_at', {ascending:true}).limit(200);
+            const {data, error} = await sb.from('gestor_sms_bpa').select('id,fecha,monto,destino,estado,referencia,tipo,fecha_fuente,destino_completo,id_monedero').eq('user_id',id).eq('estado','pendiente').order('created_at', {ascending:true}).limit(200);
             if (error) throw error;
             if (!usuarioActual || usuarioActual.id !== id || solicitud !== solicitudSms) return;
             const nuevos = Array.isArray(data) ? data : [];
@@ -4000,7 +4000,7 @@
         smsPendientes.forEach(item => {
             const div = document.createElement('div'); div.className = 'card';
             const texto = document.createElement('p');
-            texto.textContent = String(item.fecha) + ' · ' + Number(item.monto).toFixed(2) + ' CUP · destino terminado en ' + String(item.destino);
+            texto.textContent = (item.tipo === 'monedero' ? 'Recarga de monedero · ' : 'Transferencia · ') + String(item.fecha) + (item.fecha_fuente === 'recepcion' ? ' (fecha de recepción del SMS)' : item.fecha_fuente === 'usuario' ? ' (fecha indicada)' : '') + ' · ' + Number(item.monto).toFixed(2) + ' CUP · destino terminado en ' + String(item.destino) + (item.referencia ? ' · Transacción: ' + item.referencia : '') + (item.id_monedero ? ' · Id Monedero: ' + item.id_monedero : '');
             const select = document.createElement('select'); select.setAttribute('aria-label', 'Cliente para transferencia del ' + String(item.fecha));
             const opcion = document.createElement('option'); opcion.value = ''; opcion.textContent = 'Elegir cliente'; select.appendChild(opcion);
             state.clientes.filter(c => !c.archivado).forEach(c => { const o = document.createElement('option'); o.value = c.id; o.textContent = c.nombre; select.appendChild(o); });
@@ -4013,7 +4013,7 @@
         if (registroSmsEnCurso) return;
         const cliente = getCliente(clienteId), monto = Number(item.monto);
         if (!cliente || cliente.archivado) { showToast('Seleccioná un cliente activo.', 'error'); return; }
-        if (!Number.isFinite(monto) || monto <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(item.fecha) || !/^\d{4}$/.test(item.destino)) { showToast('Comprobante inválido; revisá en el banco.', 'error'); return; }
+        if (!Number.isFinite(monto) || monto <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(item.fecha) || !/^\d{4}$/.test(item.destino) || (item.tipo === 'monedero' && (!/^(?:53)?\d{8}$/.test(item.destino_completo || '') || !/^[A-Za-z0-9-]{1,80}$/.test(item.id_monedero || '')))) { showToast('Comprobante inválido; revisá en el banco.', 'error'); return; }
         if (!navigator.onLine || !revisionConocida || pendingPush || hayConflicto || pushEnCurso || saveTimer) { showToast('Primero sincronizá tus datos para asignar este comprobante.', 'error'); return; }
         const posibleDuplicado = state.transferencias.some(t => Number(t.monto) === monto && fechaLocalISO(t.fecha) === item.fecha);
         if (!confirm((posibleDuplicado ? 'Ya existe una transferencia del mismo importe y fecha. Podría ser un duplicado.\n\n' : '') + 'Asignar ' + monto.toFixed(2) + ' CUP a ' + cliente.nombre + '? El saldo del cliente se reducirá. El SMS no confirma la acreditación.')) return;
@@ -4021,7 +4021,7 @@
         let payload;
         try {
             const iniciales = saldosIniciales();
-            state.transferencias.push({id:opId,clienteId,monto,saldoAntes:cliente.saldo || 0,fecha:new Date(item.fecha+'T00:00:00').getTime(),numeroOp:obtenerSiguienteNumeroOperacion(),tipoDestino:'tarjeta',numeroDestino:'••••'+item.destino,banco:'BPA',prestamoAutomatico:true,smsBpaId:item.id});
+            state.transferencias.push({id:opId,clienteId,monto,saldoAntes:cliente.saldo || 0,fecha:new Date(item.fecha+'T00:00:00').getTime(),numeroOp:obtenerSiguienteNumeroOperacion(),tipoDestino:item.tipo === 'monedero' ? 'monedero' : 'tarjeta',numeroDestino:item.tipo === 'monedero' ? item.destino_completo : '••••'+item.destino,banco:'BPA',prestamoAutomatico:true,smsBpaId:item.id,referenciaBpa:item.referencia || null,idMonederoBpa:item.id_monedero || null,fechaFuenteBpa:item.fecha_fuente || 'sms'});
             recalcularSaldos(iniciales,[clienteId]); payload = JSON.parse(serializeState());
         } finally { aplicarPayload(JSON.parse(original)); }
         registroSmsEnCurso = true; boton.disabled = true; suppressRealtime = true;
@@ -4759,43 +4759,38 @@
         return numero;
     }
 
-    function copiarMensajeTransferencia(id) {
+    async function copiarMensajeTransferencia(id) {
         const t = state.transferencias.find(x => x.id === id);
         if (!t) { showToast('Transferencia no encontrada.', 'error'); return; }
         const cliente = getCliente(t.clienteId);
-        if (!cliente || cliente.archivado) { showToast('Seleccioná un cliente activo.', 'error'); return; }
-        if (t.smsBpaId) {
-            const resumen = 'Registro interno Gestor (no es comprobante bancario)\nCliente: ' + cliente.nombre + '\nFecha: ' + fechaLocalISO(t.fecha) + '\nMonto: ' + Number(t.monto).toFixed(2) + ' CUP\nDestino terminado en: ' + String(t.numeroDestino || '').slice(-4) + '\nVerificá la acreditación en el banco.';
-            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(resumen).then(() => showToast('Resumen copiado', 'success')).catch(() => copiarConFallback(resumen));
-            else copiarConFallback(resumen);
-            return;
+        if (!cliente) { showToast('Cliente no encontrado.', 'error'); return; }
+        const sesionId = usuarioActual && usuarioActual.id;
+        let ref = t.referenciaBpa || null, monedero = t.idMonederoBpa || null;
+        // Las operaciones antiguas ya tenían la referencia en la bandeja, pero no en el snapshot.
+        if (t.smsBpaId && !ref && sb && sesionId) {
+            try {
+                const {data,error} = await sb.from('gestor_sms_bpa').select('referencia,id_monedero').eq('id',t.smsBpaId).eq('user_id',sesionId).maybeSingle();
+                if (!error && data && usuarioActual && usuarioActual.id === sesionId) { ref=data.referencia || null; monedero=data.id_monedero || null; }
+            } catch (_) { /* La referencia puede no estar disponible sin conexión. */ }
         }
-
-        const fecha = new Date(t.fecha);
-        const fechaFormateada = fecha.getDate() + '/' + (fecha.getMonth() + 1) + '/' + fecha.getFullYear();
-        const montoFormateado = formatearMontoConDecimales(t.monto);
-        const saldoRestante = (t.saldoAntes || 0) - t.monto;
-        const saldoFormateado = formatearNumero(saldoRestante);
-        const prefijoSaldo = saldoRestante < 0 ? 'DB' : 'CR';
-
-        let mensaje = '';
+        if (!usuarioActual || usuarioActual.id !== sesionId) return;
+        // Nunca reconstruir un SMS bancario ni inventar ordenante, saldo o referencias.
+        const lineas = ['Resumen interno de Gestor (no es un comprobante bancario)',
+            'Cliente: ' + cliente.nombre,
+            'Fecha registrada: ' + fechaLocalISO(t.fecha) + (t.fechaFuenteBpa === 'recepcion' ? ' (recepción del SMS)' : t.fechaFuenteBpa === 'usuario' ? ' (indicada por usuario)' : ''),
+            'Importe registrado: ' + Number(t.monto).toFixed(2) + ' CUP'];
         if (t.tipoDestino === 'monedero') {
-            const telefonoFormateado = formatearTelefono(t.numeroDestino || 'XXXXXXXXXX');
-            mensaje =
-                'Banco Popular de Ahorro:  La recarga de la cuenta CUP se realizo con exito. \nmovil del monedero recargado:' + telefonoFormateado + ' \nImporte Recargado:' + montoFormateado + ' CUP. \nId Monedero: TMW182078006. \nId Transaccion: ' + TRANSACCION_OCULTA + '  \nSaldo Restante: ' + prefijoSaldo + ' ' + saldoFormateado + ' CUP. \nGracias por utilizar nuestros servicios, ETECSA.';
+            lineas.push('Móvil del monedero: ' + (t.numeroDestino || 'no disponible'));
+            lineas.push('Id Monedero: ' + (monedero || 'no disponible'));
+            lineas.push('Id Transacción: ' + (ref || 'no disponible'));
         } else {
-            const tarjetaFormateada = formatearTarjeta(t.numeroDestino);
-            mensaje =
-                'Banco Popular de Ahorro:  La Transferencia fue completada. \nFecha: ' + fechaFormateada + ' \nBeneficiario: ' + tarjetaFormateada + ' \nOrdenante: 9212XXXXXXXX3852 \nMonto: ' + montoFormateado + ' CUP \nNro. Transaccion: ' + TRANSACCION_OCULTA + ' \nSaldo restante: ' + prefijoSaldo + ' ' + saldoFormateado + ' CUP.';
+            lineas.push('Destino terminado en: ' + (t.numeroDestino ? String(t.numeroDestino).slice(-4) : 'no disponible'));
+            lineas.push('Nro. Transacción: ' + (ref || 'no disponible'));
         }
-
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(mensaje)
-                .then(() => showToast('✅ Mensaje copiado al portapapeles', 'success'))
-                .catch(() => copiarConFallback(mensaje));
-        } else {
-            copiarConFallback(mensaje);
-        }
+        lineas.push('Los datos de Gestor pueden haber sido editados. Verificá la operación y acreditación en el banco.');
+        const resumen = lineas.join('\n');
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(resumen).then(() => showToast('Resumen copiado', 'success')).catch(() => copiarConFallback(resumen));
+        else copiarConFallback(resumen);
     }
 
     function copiarConFallback(texto) {

@@ -59,7 +59,11 @@ final class Nube {
             sesion=renovar(c,sesion); JSONObject params=new JSONObject();
             params.put("p_referencia",item.getString("transaccion")); params.put("p_fecha",item.getString("fecha"));
             params.put("p_monto",item.getString("monto")); params.put("p_destino",item.getString("destino"));
-            JSONObject respuesta=post("/rest/v1/rpc/gestor_recibir_sms_bpa",params,sesion.getString("access"));
+            params.put("p_tipo",item.optString("tipo","tarjeta"));
+            params.put("p_fecha_fuente",item.optString("fechaFuente","sms"));
+            params.put("p_destino_completo",item.has("destinoCompleto") ? item.getString("destinoCompleto") : JSONObject.NULL);
+            params.put("p_id_monedero",item.has("idMonedero") ? item.getString("idMonedero") : JSONObject.NULL);
+            JSONObject respuesta=post("/rest/v1/rpc/gestor_recibir_sms_bpa_v2",params,sesion.getString("access"));
             if (!respuesta.optBoolean("ok",false)) { conflicto=true; continue; }
             RegistroSeguro.marcarEnviado(c,item,sesion.getString("uid")); enviados++;
         }

@@ -53,18 +53,20 @@ public final class MainActivity extends Activity {
         resultadoImportacion = new TextView(this); resultadoImportacion.setTextSize(16); root.addView(resultadoImportacion);
         Button anteriores = new Button(this); anteriores.setText("Importar SMS BPA de los últimos 30 días");
         anteriores.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("Revisar SMS anteriores")
-            .setMessage("Solo con tu permiso se consultará la bandeja SMS de este teléfono, filtrando por PAGOXMOVIL de los últimos 30 días. Solo se guardarán los datos mínimos de transferencias BPA reconocidas. Los SMS originales no se modificarán. Después podrás retirar el permiso en Ajustes.")
+            .setMessage("Solo con tu permiso se consultará la bandeja SMS de este teléfono, filtrando por PAGOXMOVIL de los últimos 30 días. Solo se guardarán los datos de transferencias y recargas BPA reconocidas, incluyendo referencias y el móvil del monedero. Los SMS originales no se modificarán. Después podrás retirar el permiso en Ajustes.")
             .setNegativeButton("Cancelar", null).setPositiveButton("Continuar", (dialog, which) -> {
                 if(checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED) importarAnteriores();
                 else requestPermissions(new String[]{Manifest.permission.READ_SMS}, 42);
             }).show()); root.addView(anteriores);
         EditText smsManual = new EditText(this); smsManual.setHint("Pegar SMS BPA si no se pudo importar"); smsManual.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE); root.addView(smsManual);
+        EditText fechaManual = new EditText(this); fechaManual.setHint("Fecha del SMS pegado para monedero: AAAA-MM-DD"); root.addView(fechaManual);
         Button importarUno = new Button(this); importarUno.setText("Revisar SMS pegado");
         importarUno.setOnClickListener(v -> {
             String texto=smsManual.getText().toString(); smsManual.setText("");
-            try { boolean nuevo=RegistroSeguro.agregar(this, BpaParser.parse(texto)); TrabajoSync.programar(this); actualizar();
+            try { java.time.LocalDate fecha = fechaManual.getText().toString().trim().isEmpty() ? null : java.time.LocalDate.parse(fechaManual.getText().toString().trim());
+                boolean nuevo=RegistroSeguro.agregar(this, BpaParser.parse(texto,fecha,"usuario")); TrabajoSync.programar(this); actualizar();
                 resultadoImportacion.setText(nuevo ? "Comprobante reconocido. Se conserva en la lista local y se enviará al conectar la cuenta." : "Ese comprobante idéntico ya está en la lista local.");
-            } catch(IllegalArgumentException e) { resultadoImportacion.setText("No se reconoce el formato BPA. No se guardó el SMS."); }
+            } catch(IllegalArgumentException | java.time.DateTimeException e) { resultadoImportacion.setText("Formato o fecha inválidos. Para monedero indicá la fecha del SMS. No se guardó el mensaje."); }
             catch(Exception e) { resultadoImportacion.setText("No se pudo guardar el comprobante. Conservá el SMS original."); }
         }); root.addView(importarUno);
         TextView avisoCuenta = new TextView(this); avisoCuenta.setText("Conectá la misma cuenta que usás en Gestor. Esta cuenta da acceso a todos sus datos. Nunca ingreses un PIN bancario."); avisoCuenta.setTextSize(16); root.addView(avisoCuenta);
@@ -116,12 +118,12 @@ public final class MainActivity extends Activity {
             int agregados = 0, revisados = 0; boolean fallo = false;
             try {
                 long desde=System.currentTimeMillis()-30L*24*60*60*1000;
-                try(Cursor cursor=getContentResolver().query(Telephony.Sms.Inbox.CONTENT_URI, new String[]{Telephony.Sms.BODY},
+                try(Cursor cursor=getContentResolver().query(Telephony.Sms.Inbox.CONTENT_URI, new String[]{Telephony.Sms.BODY, Telephony.Sms.DATE},
                         "address = ? COLLATE NOCASE AND date >= ?", new String[]{"PAGOXMOVIL",Long.toString(desde)}, "date ASC")) {
                     if(cursor==null) throw new IllegalStateException();
                     while(cursor.moveToNext()) {
                         revisados++;
-                        try { if(RegistroSeguro.agregar(getApplicationContext(),BpaParser.parse(cursor.getString(0)))) agregados++; }
+                        try { if(RegistroSeguro.agregar(getApplicationContext(),BpaParser.parse(cursor.getString(0), java.time.Instant.ofEpochMilli(cursor.getLong(1)).atZone(java.time.ZoneId.systemDefault()).toLocalDate(), "recepcion"))) agregados++; }
                         catch(IllegalArgumentException otro) { /* no conservar otros mensajes */ }
                     }
                 }
