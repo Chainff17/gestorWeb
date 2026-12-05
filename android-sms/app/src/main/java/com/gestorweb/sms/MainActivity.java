@@ -19,18 +19,19 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
-    private TextView estado, lista;
+    private TextView estado, lista, diagnostico;
     private TextView resultadoImportacion;
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         int pad = (int)(18 * getResources().getDisplayMetrics().density);
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(pad,pad,pad,pad);
         ScrollView scroll = new ScrollView(this); scroll.addView(root); setContentView(scroll);
-        TextView titulo = new TextView(this); titulo.setText("Gestor SMS · prueba local"); titulo.setTextSize(24); titulo.setTextColor(Color.rgb(0,100,72)); root.addView(titulo);
+        TextView titulo = new TextView(this); titulo.setText("Gestor SMS mejorado · prueba"); titulo.setTextSize(24); titulo.setTextColor(Color.rgb(0,100,72)); root.addView(titulo);
         TextView info = new TextView(this);
-        info.setText("Esta versión de prueba puede enviar los comprobantes a tu cuenta de Gestor cuando tenga internet. Con tu permiso, revisa SMS nuevos de PAGOXMOVIL y guarda solo comprobantes BPA compatibles. Solo consulta SMS anteriores si usás la opción de importarlos y autorizás el permiso adicional. Puede guardar y enviar el texto completo de comprobantes compatibles, incluidos saldo y datos bancarios, a la cuenta de Gestor. Solo se guarda el original si todas sus líneas tienen un formato conocido; de lo contrario, solo se conservan los datos reconocidos. No pegues PIN ni códigos de acceso.\n\nUn SMS no demuestra que el dinero llegó al destinatario. Verificá en el banco. El teléfono debe permanecer encendido.");
+        info.setText("Esta app de prueba tiene una lista independiente de las versiones anteriores; no borres ni desinstales esas apps. Puede enviar los comprobantes a tu cuenta de Gestor cuando tenga internet. Con tu permiso, revisa SMS nuevos de PAGOXMOVIL y guarda solo comprobantes BPA compatibles. Solo consulta SMS anteriores si usás la opción de importarlos y autorizás el permiso adicional. Puede guardar y enviar el texto completo de comprobantes compatibles, incluidos saldo y datos bancarios, a la cuenta de Gestor. Solo se guarda el original si todas sus líneas tienen un formato conocido; de lo contrario, solo se conservan los datos reconocidos. No pegues PIN ni códigos de acceso.\n\nUn SMS no demuestra que el dinero llegó al destinatario. Verificá en el banco. El teléfono debe permanecer encendido.");
         info.setTextSize(16); info.setPadding(0,pad,0,pad); root.addView(info);
         estado = new TextView(this); estado.setTextSize(16); root.addView(estado);
+        diagnostico = new TextView(this); diagnostico.setTextSize(16); root.addView(diagnostico);
         Button permiso = new Button(this); permiso.setText("Habilitar recepción de SMS");
         permiso.setOnClickListener(v -> {
             if (checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED) { actualizar(); return; }
@@ -101,6 +102,7 @@ public final class MainActivity extends Activity {
     private void actualizar() {
         estado.setText(checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
                 ? "Recepción de SMS: habilitada" : "Recepción de SMS: desactivada");
+        diagnostico.setText("Diagnóstico de recepción: " + Diagnostico.recepcion(this));
         try {
             JSONArray datos = RegistroSeguro.leer(this);
             if (datos.length() == 0) { lista.setText("Sin comprobantes nuevos compatibles."); return; }
@@ -115,7 +117,7 @@ public final class MainActivity extends Activity {
     private void importarAnteriores() {
         resultadoImportacion.setText("Revisando SMS anteriores…");
         new Thread(() -> {
-            int agregados = 0, revisados = 0; boolean fallo = false;
+            int agregados = 0, revisados = 0, erroresGuardado = 0; boolean fallo = false;
             try {
                 long desde=System.currentTimeMillis()-30L*24*60*60*1000;
                 try(Cursor cursor=getContentResolver().query(Telephony.Sms.Inbox.CONTENT_URI, new String[]{Telephony.Sms.BODY, Telephony.Sms.DATE},
@@ -123,14 +125,17 @@ public final class MainActivity extends Activity {
                     if(cursor==null) throw new IllegalStateException();
                     while(cursor.moveToNext()) {
                         revisados++;
-                        try { if(RegistroSeguro.agregar(getApplicationContext(),BpaParser.parse(cursor.getString(0), java.time.Instant.ofEpochMilli(cursor.getLong(1)).atZone(java.time.ZoneId.systemDefault()).toLocalDate(), "recepcion"), BpaParser.originalSeguro(cursor.getString(0)))) agregados++; }
-                        catch(IllegalArgumentException otro) { /* no conservar otros mensajes */ }
+                        String cuerpo = cursor.getString(0); BpaParser.Movimiento movimiento;
+                        try { movimiento = BpaParser.parse(cuerpo, java.time.Instant.ofEpochMilli(cursor.getLong(1)).atZone(java.time.ZoneId.systemDefault()).toLocalDate(), "recepcion"); }
+                        catch(IllegalArgumentException otro) { continue; /* no conservar otros mensajes */ }
+                        try { if (RegistroSeguro.agregar(getApplicationContext(), movimiento, BpaParser.originalSeguro(cuerpo))) agregados++; }
+                        catch(Exception error) { erroresGuardado++; /* continuar sin borrar nada */ }
                     }
                 }
                 TrabajoSync.programar(getApplicationContext());
             } catch(Exception e) { fallo=true; }
-            final int nuevos=agregados, total=revisados; final boolean error=fallo;
-            runOnUiThread(() -> { resultadoImportacion.setText(error ? "Importación incompleta. Los SMS originales siguen en Mensajes; podés reintentar." : "SMS revisados: " + total + ". Comprobantes nuevos: " + nuevos + ". La lista anterior se conserva."); actualizar(); });
+            final int nuevos=agregados, total=revisados, errores=erroresGuardado; final boolean error=fallo;
+            runOnUiThread(() -> { resultadoImportacion.setText(error ? "Importación incompleta. Los SMS originales siguen en Mensajes; podés reintentar." : "SMS revisados: " + total + ". Comprobantes nuevos o completados: " + nuevos + ". " + (errores > 0 ? "No se pudieron guardar " + errores + "; conservá los SMS y revisá los conflictos. " : "") + "La lista anterior se conserva."); actualizar(); });
         }).start();
     }
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {

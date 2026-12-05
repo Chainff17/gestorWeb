@@ -4813,8 +4813,8 @@
                     } else copiarConFallback(adaptado);
                     return;
                 }
+                if (!confirm('No se guardó el SMS original. Para el formato BPA, importalo en la app y sincronizá. ¿Querés copiar un resumen interno en su lugar?')) return;
                 ref = data.referencia || ref; monedero = data.id_monedero || monedero;
-                showToast('No se guardó el SMS original; se copiará un resumen, no el mensaje bancario.', 'info');
             } catch (_) { showToast('No se pudo consultar el SMS original. Revisá la conexión.', 'error'); return; }
         }
         if (!usuarioActual || usuarioActual.id !== sesionId) return;

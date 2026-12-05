@@ -31,6 +31,7 @@ async function registrar(){let select=d.querySelector('#listaSmsPendientes selec
  assert.match(w.adaptarSaldoSms(originalCard,{saldoAntes:10,monto:50.25}),/Saldo restante del cliente en Gestor: -40.25 CUP/);
  assert.throws(()=>w.adaptarSaldoSms(originalCard,{saldoAntes:null,monto:50.25}));
  assert.match(w.adaptarSaldoSms(originalCard.replace(/\n/g,'\r\n'),{saldoAntes:100,monto:50.25}),/49\.75 CUP\r\n|49\.75 CUP$/);
+ copied='';w.confirm=()=>false;d.querySelector('#listaHistorial [data-action="copy-transfer"][data-id="legacy"]').click();await tick();assert.equal(copied,'');w.confirm=()=>true;
  d.querySelector('#listaHistorial [data-action="copy-transfer"][data-id="legacy"]').click();await tick();assert.match(copied,/Nro\. Transacción: LEGACYREF/);assert.match(copied,/Saldo restante del cliente en Gestor: 500.00 CUP/);
  console.log('OK: copia adaptada con saldo de la operación y resúmenes antiguos');dom.window.close();
 })().catch(e=>{console.error(e);dom.window.close();process.exitCode=1});
