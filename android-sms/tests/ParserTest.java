@@ -13,6 +13,10 @@ public final class ParserTest {
         ok(sms.equals(BpaParser.originalSeguro(sms)));
         ok(BpaParser.originalSeguro(sms + "\nPIN: 1234") == null);
         ok(BpaParser.originalSeguro(sms + "\nCodigo: 123456") == null);
+        // Misma estructura de siete líneas mostrada por el usuario, con valores ficticios.
+        String corto = "Banco Popular de Ahorro: La Transferencia fue completada.\nFecha: 4/12/2025\nBeneficiario: 9234XXXXXXXX1111\nOrdenante: 9212XXXXXXXX2222\nMonto: 37.00 CUP\nNro. Transaccion: TX000TEST\nSaldo restante: CR 900.00 CUP";
+        ok(corto.equals(BpaParser.originalSeguro(corto))); ok(BpaParser.parse(corto).transaccion.equals("TX000TEST"));
+        ok(corto.replace("\n", "\r\n").equals(BpaParser.originalSeguro(corto.replace("\n", "\r\n"))));
         BpaParser.Movimiento m=BpaParser.parse(sms);
         ok(m.fecha.equals("2025-12-02")); ok(m.importe.equals("50.25")); ok(m.fechaFuente.equals("sms"));
         ok(m.destinoFinal.equals("1111")); ok(m.transaccion.equals("T123TEST")); ok(m.tipo.equals("tarjeta"));

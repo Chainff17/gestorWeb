@@ -31,6 +31,11 @@ jobs:
           mkdir -p /tmp/gestor-android-test
           javac -encoding UTF-8 -d /tmp/gestor-android-test app/src/main/java/com/gestorweb/sms/BpaParser.java tests/ParserTest.java
           java -cp /tmp/gestor-android-test ParserTest
+      - name: Probar recepción con Android simulado y datos sintéticos
+        run: |
+          mkdir -p /tmp/gestor-receiver-test
+          javac -encoding UTF-8 -d /tmp/gestor-receiver-test $(find tests/fakes -name '*.java') app/src/main/java/com/gestorweb/sms/BpaParser.java app/src/main/java/com/gestorweb/sms/SmsReceiver.java tests/ReceiverTest.java
+          java -cp /tmp/gestor-receiver-test com.gestorweb.sms.ReceiverTest
       - name: Compilar versión de desarrollo
         run: gradle --no-daemon :app:assembleDebug
       - name: Guardar APK solo para prueba interna
