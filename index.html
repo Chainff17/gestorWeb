@@ -4787,8 +4787,10 @@
         if (encontrados.length !== 1) throw new Error('No se encontró un único encabezado BPA reconocible. No se copió.');
         const linea = /^[ \t]*Saldo restante[ \t]*:[ \t]*(?:CR[ \t]+)?[0-9]{1,12}\.[0-9]{2} CUP\.?[ \t]*(?=\r?$)/gim;
         if ([...original.matchAll(linea)].length !== 1) throw new Error('No se encontró una única línea de saldo reconocible en el SMS. No se copió.');
-        const titulo = /^La recarga/i.test(encontrados[0][1]) ? 'Gestor: Confirmación de recarga de monedero' : 'Gestor: Confirmación de transferencia';
-        return original.replace(encabezado, titulo).replace(linea, 'Saldo Restante: ' + saldo + ' CUP');
+        const titulo = /^La recarga/i.test(encontrados[0][1]) ? encontrados[0][0] : 'Banco Popular de Ahorro:  La Transferencia fue completada.';
+        const copia = original.replace(encabezado, titulo).replace(linea, 'Saldo Restante: ' + saldo + ' CUP');
+        const separador = copia.endsWith('\n') ? '' : (copia.includes('\r\n') ? '\r\n' : '\n');
+        return copia + separador + '(Saldo de Gestor)';
     }
     async function copiarMensajeTransferencia(id) {
         const t = state.transferencias.find(x => x.id === id);
@@ -4811,7 +4813,7 @@
                     try { adaptado = adaptarSaldoSms(data.texto_original, actual); }
                     catch (e) { showToast(e.message, 'error'); return; }
                     if (navigator.clipboard && navigator.clipboard.writeText) {
-                        try { await navigator.clipboard.writeText(adaptado); showToast('Confirmación de Gestor copiada.', 'success'); }
+                        try { await navigator.clipboard.writeText(adaptado); showToast('Mensaje copiado con saldo de Gestor.', 'success'); }
                         catch (_) { copiarConFallback(adaptado); }
                     } else copiarConFallback(adaptado);
                     return;
