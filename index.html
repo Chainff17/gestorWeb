@@ -4782,9 +4782,13 @@
     }
     function adaptarSaldoSms(original, t) {
         const saldo = saldoClienteEnCopia(t);
+        const encabezado = /^[ \t]*Banco Popular de Ahorro:[ \t]*(La Transferencia fue completada\.|La recarga de la cuenta CUP se realizo con exito\.)[ \t]*(?=\r?$)/gim;
+        const encontrados = [...original.matchAll(encabezado)];
+        if (encontrados.length !== 1) throw new Error('No se encontró un único encabezado BPA reconocible. No se copió.');
         const linea = /^[ \t]*Saldo restante[ \t]*:[ \t]*(?:CR[ \t]+)?[0-9]{1,12}\.[0-9]{2} CUP\.?[ \t]*(?=\r?$)/gim;
         if ([...original.matchAll(linea)].length !== 1) throw new Error('No se encontró una única línea de saldo reconocible en el SMS. No se copió.');
-        return original.replace(linea, 'Saldo Restante del cliente (Gestor): ' + saldo + ' CUP');
+        const titulo = /^La recarga/i.test(encontrados[0][1]) ? 'Gestor: Confirmación de recarga de monedero' : 'Gestor: Confirmación de transferencia';
+        return original.replace(encabezado, titulo).replace(linea, 'Saldo Restante: ' + saldo + ' CUP');
     }
     async function copiarMensajeTransferencia(id) {
         const t = state.transferencias.find(x => x.id === id);
@@ -4807,7 +4811,7 @@
                     try { adaptado = adaptarSaldoSms(data.texto_original, actual); }
                     catch (e) { showToast(e.message, 'error'); return; }
                     if (navigator.clipboard && navigator.clipboard.writeText) {
-                        try { await navigator.clipboard.writeText(adaptado); showToast('Mensaje adaptado copiado con saldo del cliente en Gestor.', 'success'); }
+                        try { await navigator.clipboard.writeText(adaptado); showToast('Confirmación de Gestor copiada.', 'success'); }
                         catch (_) { copiarConFallback(adaptado); }
                     } else copiarConFallback(adaptado);
                     return;
@@ -4824,7 +4828,7 @@
             'Cliente: ' + cliente.nombre,
             'Fecha registrada: ' + fechaLocalISO(t.fecha) + (t.fechaFuenteBpa === 'recepcion' ? ' (recepción del SMS)' : t.fechaFuenteBpa === 'usuario' ? ' (indicada por usuario)' : ''),
             'Importe registrado: ' + Number(t.monto).toFixed(2) + ' CUP',
-            'Saldo restante del cliente en Gestor: ' + saldoResumen + ' CUP'];
+            'Saldo Restante: ' + saldoResumen + ' CUP'];
         if (t.tipoDestino === 'monedero') {
             lineas.push('Móvil del monedero: ' + (t.numeroDestino || 'no disponible'));
             lineas.push('Id Monedero: ' + (monedero || 'no disponible'));
