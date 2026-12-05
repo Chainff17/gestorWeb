@@ -4784,8 +4784,7 @@
         const saldo = saldoClienteEnCopia(t);
         const linea = /^[ \t]*Saldo restante[ \t]*:[ \t]*(?:CR[ \t]+)?[0-9]{1,12}\.[0-9]{2} CUP\.?[ \t]*(?=\r?$)/gim;
         if ([...original.matchAll(linea)].length !== 1) throw new Error('No se encontró una única línea de saldo reconocible en el SMS. No se copió.');
-        return 'Mensaje adaptado por Gestor; saldo del cliente, no saldo bancario.\n' +
-            original.replace(linea, 'Saldo restante del cliente en Gestor: ' + saldo + ' CUP');
+        return original.replace(linea, 'Saldo Restante del cliente (Gestor): ' + saldo + ' CUP');
     }
     async function copiarMensajeTransferencia(id) {
         const t = state.transferencias.find(x => x.id === id);
