@@ -64,7 +64,8 @@ const {chromium} = require('playwright-core');
       await page.locator('#modalMonto').fill('120000'); assert.equal(Number(await page.locator('#modalComision').inputValue()),2000); await page.click('#modalCancelar');
       await page.click('#bottomMenu [data-section=finanzas]'); await check('finanzas');
       await page.click('#btnMostrarRegistrarFinanza'); await check('registrar finanza');
-      await page.click('#menuHamburguesa'); await check('perfil'); await page.click('#dropdownMenu [data-section=saldo]'); await check('saldos');
+      await page.click('#menuHamburguesa'); await check('perfil'); await page.click('#btnInstalarMenu'); await check('instalar gestor'); await page.click('#cerrarInstalacion');
+      await page.click('#menuHamburguesa'); await page.click('#dropdownMenu [data-section=saldo]'); await check('saldos');
       await page.click('#menuHamburguesa'); await page.click('#dropdownMenu [data-section=bd]'); await check('respaldo');
       await page.click('#btnVerCopiasLocales'); await check('copias locales');
       await page.locator('#listaCopiasLocales button').last().click(); await check('revisar copia local'); await page.click('#cancelarRespaldo');
@@ -90,7 +91,7 @@ const {chromium} = require('playwright-core');
         const inputs=auth.locator('#authScreen input:visible');
         for (const input of await inputs.all()) assert(Number.parseFloat(await input.evaluate(el=>getComputedStyle(el).fontSize)) >= 16 || !mobile, `${label}: texto pequeño`);
       }
-      await checkAuth('iniciar sesión', '#btnLogin'); await auth.click('#switchToRegister');
+      await checkAuth('iniciar sesión', '#btnLogin'); await auth.click('#btnInstalarAuth'); await checkAuth('instalación antes de ingresar', '#cerrarInstalacion'); await auth.click('#cerrarInstalacion'); await auth.click('#switchToRegister');
       await checkAuth('registro', '#btnRegister'); await auth.click('#switchToLogin');
       await auth.click('#switchToRecovery'); await checkAuth('recuperación', '#btnRecovery');
       await authContext.close();
