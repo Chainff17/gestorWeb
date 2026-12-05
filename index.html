@@ -1586,6 +1586,13 @@
         .resumen-diario-grid strong { display:block; margin-top:4px; color:var(--text-primary); font-size:.78rem; overflow-wrap:anywhere; }
         .resumen-diario small { color:var(--text-muted); font-size:.65rem; }
         .backup-reminder[hidden] { display:none; }
+        #modalInstalacion { z-index:1100; }
+        #modalInstalacion [hidden] { display:none !important; }
+        .install-intro { color:var(--text-secondary); font-size:.86rem; line-height:1.5; margin-bottom:12px; }
+        .install-status { background:var(--bg-card-alt); border:1px solid var(--border-color); border-radius:12px; padding:11px 12px; font-size:.82rem; line-height:1.45; margin:10px 0; }
+        .install-steps { background:var(--bg-card-alt); border:1px solid var(--border-color); border-radius:12px; padding:12px; margin:10px 0; font-size:.81rem; line-height:1.5; }
+        .install-steps p + p { margin-top:10px; }
+        .install-footnote { color:var(--text-muted); font-size:.75rem; line-height:1.45; margin-top:10px; }
         .backup-reminder button { flex:none; border:0; border-radius:10px; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); padding:9px; cursor:pointer; font-weight:700; }
 
 
@@ -1758,6 +1765,7 @@
                 </div>
             </div>
 
+            <div class="auth-extra"><button class="auth-link" type="button" id="btnInstalarAuth">📲 Instalar Gestor</button></div>
             <p class="auth-cloud-note" style="display:block;line-height:1.4">Se cambió el servidor. Las cuentas anteriores no se trasladan: registrate nuevamente. Si conservás datos en este dispositivo, revisalos en Respaldo y datos después de entrar.</p>
             <div class="auth-cloud-note">☁️ Una cuenta, todos tus dispositivos — tus datos viven en la nube</div>
         </div>
@@ -1765,6 +1773,23 @@
 
     <!-- ===== TOAST ===== -->
     <div id="toast" class="toast"></div>
+
+    <!-- Instalación del Gestor web: no instala la app auxiliar de SMS. -->
+    <div class="modal-overlay" id="modalInstalacion" role="dialog" aria-modal="true" aria-labelledby="tituloInstalacion" aria-describedby="descripcionInstalacion">
+        <div class="modal">
+            <h3 id="tituloInstalacion">📲 Instalar Gestor</h3>
+            <p class="install-intro" id="descripcionInstalacion">Agregá Gestor a la pantalla de inicio para abrirlo como una aplicación.</p>
+            <p class="install-status" id="estadoInstalacion" role="status" aria-live="polite"></p>
+            <button type="button" class="btn-primary" id="instalarAhora" hidden>Instalar ahora</button>
+            <div class="install-steps" id="instruccionesInstalacion">
+                <p><strong>Android · Chrome:</strong> abrí el menú de los tres puntos y elegí <strong>Instalar aplicación</strong> o <strong>Agregar a pantalla principal</strong>.</p>
+                <p><strong>iPhone o iPad · Safari:</strong> tocá <strong>Compartir</strong> y después <strong>Agregar a pantalla de inicio</strong>.</p>
+                <p><strong>Computadora:</strong> buscá <strong>Instalar aplicación</strong> en la barra de direcciones o el menú del navegador.</p>
+            </div>
+            <p class="install-footnote">Antes de instalar, sincronizá tus cambios: la aplicación puede tener almacenamiento separado. Al abrirla, iniciá sesión con la misma cuenta. Esto no instala ni sustituye la aplicación auxiliar que recibe SMS.</p>
+            <div class="modal-actions"><button type="button" class="btn-modal-cancel" id="cerrarInstalacion">Cerrar</button></div>
+        </div>
+    </div>
 
     <!-- Conflicto: nunca se descarta una versión sin confirmación -->
     <div class="modal-overlay" id="modalConflicto" role="dialog" aria-modal="true" aria-labelledby="tituloConflicto">
@@ -1923,6 +1948,7 @@
             <div class="dropdown-menu" id="dropdownMenu">
                 <div class="profile-menu-heading"><span>MI ESPACIO</span><span class="usuario-badge" id="usuarioBadge" role="button" tabindex="0" title="Mi cuenta">👤 USUARIO</span></div>
                 <button id="btnMiCuenta">👤 Mi cuenta</button>
+                <button id="btnInstalarMenu" type="button">📲 Instalar Gestor</button>
                 <button data-section="saldo">💰 Saldo por cliente</button>
                 <div class="profile-menu-divider"></div>
                 <details class="profile-config"><summary>⚙️ Configuración</summary>
@@ -2328,7 +2354,7 @@
                 </div>
                 <p id="estadoRespaldo" style="font-size:.78rem;color:var(--text-secondary);line-height:1.5;margin:10px 0"></p>
                 <button class="btn-small btn-primary" id="btnSyncNow" style="width:100%; margin-bottom:6px;">☁️ Sincronizar ahora</button>
-                <button class="btn-small btn-secondary" id="btnInstalarApp" type="button" style="display:none;width:100%;margin-bottom:6px">📲 Instalar aplicación</button>
+                <button class="btn-small btn-secondary" id="btnInstalarApp" type="button" style="width:100%;margin-bottom:6px">📲 Instalar Gestor</button>
                 <button class="btn-small btn-success" id="btnExportarJSON" style="width:100%; margin-bottom:6px;">📤 Exportar JSON</button>
                 <button class="btn-small btn-secondary" type="button" id="btnVerCopiasLocales" style="width:100%; margin-bottom:6px;">📱 Revisar copias anteriores de este dispositivo</button><p class="hint">No se importan automáticamente. Pueden pertenecer a otra cuenta o estar desactualizadas; descargalas y revisalas antes de restaurar.</p><div id="listaCopiasLocales"></div>
                 <button class="btn-small btn-secondary" type="button" id="btnVerCopias" style="width:100%; margin-bottom:6px;">☁️ Ver copias automáticas</button><p class="hint">Se conservan las últimas 30 versiones sincronizadas, no cambios pendientes de subir.</p><div id="listaCopias"></div>
@@ -5643,7 +5669,17 @@
         $('modalEstadoSync').addEventListener('click', e => { if (e.target === $('modalEstadoSync')) $('modalEstadoSync').classList.remove('open'); });
         $('syncStatus').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('syncStatus').click(); } });
         $('btnExportarFinanzas').addEventListener('click', exportarFinanzasCSV);
-        $('btnInstalarApp').addEventListener('click', instalarApp);
+        ['btnInstalarApp','btnInstalarMenu','btnInstalarAuth'].forEach(id => $(id).addEventListener('click', abrirInstalacion));
+        $('instalarAhora').addEventListener('click', instalarApp);
+        $('cerrarInstalacion').addEventListener('click', cerrarInstalacion);
+        $('modalInstalacion').addEventListener('click', e => { if (e.target === $('modalInstalacion')) cerrarInstalacion(); });
+        $('modalInstalacion').addEventListener('keydown', e => {
+            if (e.key !== 'Tab') return;
+            const botones = [$('instalarAhora'), $('cerrarInstalacion')].filter(el => !el.hidden && !el.disabled);
+            if (!botones.length) return;
+            if (e.shiftKey && document.activeElement === botones[0]) { e.preventDefault(); botones[botones.length-1].focus(); }
+            else if (!e.shiftKey && document.activeElement === botones[botones.length-1]) { e.preventDefault(); botones[0].focus(); }
+        });
         $('btnImportarJSON').addEventListener('click', () => $('inputImportarJSON').click());
         $('inputImportarJSON').addEventListener('change', function (e) {
             if (this.files && this.files[0]) importarJSON(this.files[0]);
@@ -5714,6 +5750,7 @@
         /* --- Atajos de teclado --- */
         document.addEventListener('keydown', e => {
             if (e.key === 'Escape') {
+                if ($('modalInstalacion').classList.contains('open')) { cerrarInstalacion(); return; }
                 if ($('modalFicha').classList.contains('open')) cerrarFicha();
                 $('modalEstadoSync').classList.remove('open');
                 if ($('modalImportacion').classList.contains('open')) cerrarImportacion();
@@ -5740,20 +5777,53 @@
         });
     }
 
-    let instalacionPendiente = null;
+    let instalacionPendiente = null, instalacionConfirmada = false, instalacionAviso = '', retornoInstalacion = null;
+    function abiertaComoAplicacion() {
+        return (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+    }
+    function actualizarInstalacion() {
+        const instalada = abiertaComoAplicacion() || instalacionConfirmada;
+        $('instalarAhora').hidden = instalada || !instalacionPendiente;
+        $('instruccionesInstalacion').hidden = instalada;
+        $('estadoInstalacion').textContent = instalada
+            ? (abiertaComoAplicacion() ? 'Gestor ya está abierto como aplicación.' : 'La instalación terminó. Abrí Gestor desde su ícono en la pantalla de inicio.')
+            : instalacionAviso || (instalacionPendiente ? 'Tu navegador permite instalar Gestor directamente.' : 'Si no aparece la opción directa, seguí los pasos de tu dispositivo:');
+    }
+    function abrirInstalacion(evento) {
+        const activador = evento && evento.currentTarget ? evento.currentTarget : document.activeElement;
+        retornoInstalacion = activador === $('btnInstalarMenu') ? $('menuHamburguesa') : activador;
+        cerrarMenuPerfil();
+        actualizarInstalacion();
+        $('modalInstalacion').classList.add('open');
+        ($('instalarAhora').hidden ? $('cerrarInstalacion') : $('instalarAhora')).focus();
+    }
+    function cerrarInstalacion() {
+        $('modalInstalacion').classList.remove('open');
+        if (retornoInstalacion && typeof retornoInstalacion.focus === 'function') retornoInstalacion.focus();
+        retornoInstalacion = null;
+    }
     window.addEventListener('beforeinstallprompt', e => {
-        e.preventDefault(); instalacionPendiente = e;
-        if ($('btnInstalarApp')) $('btnInstalarApp').style.display = 'block';
+        e.preventDefault(); instalacionPendiente = e; instalacionAviso = '';
+        actualizarInstalacion();
     });
     window.addEventListener('appinstalled', () => {
-        instalacionPendiente = null;
-        if ($('btnInstalarApp')) $('btnInstalarApp').style.display = 'none';
+        instalacionPendiente = null; instalacionConfirmada = true; instalacionAviso = '';
+        actualizarInstalacion();
     });
     async function instalarApp() {
-        if (!instalacionPendiente) return;
+        if (!instalacionPendiente) { actualizarInstalacion(); return; }
         const evento = instalacionPendiente; instalacionPendiente = null;
-        $('btnInstalarApp').style.display = 'none';
-        await evento.prompt();
+        $('instalarAhora').hidden = true;
+        try {
+            const resultado = await evento.prompt();
+            const eleccion = resultado && resultado.outcome ? resultado : (evento.userChoice ? await evento.userChoice : null);
+            if (!instalacionConfirmada) instalacionAviso = eleccion && eleccion.outcome === 'dismissed'
+                ? 'La instalación se canceló. Podés instalar desde el menú de tu navegador.'
+                : 'Seguí las indicaciones del navegador para completar la instalación.';
+        } catch (_) {
+            if (!instalacionConfirmada) instalacionAviso = 'No se pudo abrir la instalación directa. Usá el menú de tu navegador.';
+        }
+        actualizarInstalacion();
     }
 
     /* ============================================================
