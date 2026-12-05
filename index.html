@@ -3976,16 +3976,30 @@
         showToast('Monto y fecha cargados. Revisá el cliente y destino.', 'info');
     }
 
+    // Extraer solo una tarjeta enmascarada inequívoca del original, nunca completarla.
+    function tarjetaEnmascaradaValida(tarjeta, ultimos) {
+        return typeof tarjeta === 'string' && /^\d{4}[Xx]{8}\d{4}$/.test(tarjeta) && tarjeta.slice(-4) === ultimos;
+    }
+    function beneficiarioEnmascaradoSms(texto, ultimos) {
+        if (typeof texto !== 'string' || texto.length > 4000 || !/^\d{4}$/.test(ultimos || '')) return null;
+        const campos = [...texto.matchAll(/^[ \t]*Beneficiario:[ \t]*([^\r\n]*)/gim)];
+        if (campos.length !== 1) return null;
+        const tarjeta = campos[0][1].trim();
+        return tarjetaEnmascaradaValida(tarjeta, ultimos) ? tarjeta : null;
+    }
     let smsPendientes = [], solicitudSms = 0, registroSmsEnCurso = false;
     async function cargarSmsPendientes() {
         if (!sb || !usuarioActual) return;
         const id = usuarioActual.id, solicitud = ++solicitudSms;
         $('estadoSmsPendientes').textContent = 'Consultando pendientes…';
         try {
-            const {data, error} = await sb.from('gestor_sms_bpa').select('id,fecha,monto,destino,estado,referencia,tipo,fecha_fuente,destino_completo,id_monedero').eq('user_id',id).eq('estado','pendiente').order('created_at', {ascending:true}).limit(200);
+            const {data, error} = await sb.from('gestor_sms_bpa').select('id,fecha,monto,destino,estado,referencia,tipo,fecha_fuente,destino_completo,id_monedero,texto_original').eq('user_id',id).eq('estado','pendiente').order('created_at', {ascending:true}).limit(200);
             if (error) throw error;
             if (!usuarioActual || usuarioActual.id !== id || solicitud !== solicitudSms) return;
-            const nuevos = Array.isArray(data) ? data : [];
+            // El original no se agrega al estado financiero ni a los respaldos locales.
+            const nuevos = Array.isArray(data) ? data.map(({texto_original, ...item}) => ({
+                ...item, beneficiario_enmascarado: item.tipo !== 'monedero' ? beneficiarioEnmascaradoSms(texto_original, item.destino) : null
+            })) : [];
             const cambios = JSON.stringify(nuevos) !== JSON.stringify(smsPendientes);
             smsPendientes = nuevos;
             if (cambios || !$('listaSmsPendientes').children.length) renderSmsPendientes();
@@ -4000,7 +4014,7 @@
         smsPendientes.forEach(item => {
             const div = document.createElement('div'); div.className = 'card';
             const texto = document.createElement('p');
-            texto.textContent = (item.tipo === 'monedero' ? 'Recarga de monedero · ' : 'Transferencia · ') + String(item.fecha) + (item.fecha_fuente === 'recepcion' ? ' (fecha de recepción del SMS)' : item.fecha_fuente === 'usuario' ? ' (fecha indicada)' : '') + ' · ' + Number(item.monto).toFixed(2) + ' CUP · destino terminado en ' + String(item.destino) + (item.referencia ? ' · Transacción: ' + item.referencia : '') + (item.id_monedero ? ' · Id Monedero: ' + item.id_monedero : '');
+            texto.textContent = (item.tipo === 'monedero' ? 'Recarga de monedero · ' : 'Transferencia · ') + String(item.fecha) + (item.fecha_fuente === 'recepcion' ? ' (fecha de recepción del SMS)' : item.fecha_fuente === 'usuario' ? ' (fecha indicada)' : '') + ' · ' + Number(item.monto).toFixed(2) + ' CUP · ' + (item.beneficiario_enmascarado ? 'beneficiario ' + item.beneficiario_enmascarado : 'destino terminado en ' + String(item.destino)) + (item.referencia ? ' · Transacción: ' + item.referencia : '') + (item.id_monedero ? ' · Id Monedero: ' + item.id_monedero : '');
             const select = document.createElement('select'); select.setAttribute('aria-label', 'Cliente para transferencia del ' + String(item.fecha));
             const opcion = document.createElement('option'); opcion.value = ''; opcion.textContent = 'Elegir cliente'; select.appendChild(opcion);
             state.clientes.filter(c => !c.archivado).forEach(c => { const o = document.createElement('option'); o.value = c.id; o.textContent = c.nombre; select.appendChild(o); });
@@ -4021,7 +4035,7 @@
         let payload;
         try {
             const iniciales = saldosIniciales();
-            state.transferencias.push({id:opId,clienteId,monto,saldoAntes:cliente.saldo || 0,fecha:new Date(item.fecha+'T00:00:00').getTime(),numeroOp:obtenerSiguienteNumeroOperacion(),tipoDestino:item.tipo === 'monedero' ? 'monedero' : 'tarjeta',numeroDestino:item.tipo === 'monedero' ? item.destino_completo : '••••'+item.destino,banco:'BPA',prestamoAutomatico:true,smsBpaId:item.id,referenciaBpa:item.referencia || null,idMonederoBpa:item.id_monedero || null,fechaFuenteBpa:item.fecha_fuente || 'sms'});
+            state.transferencias.push({id:opId,clienteId,monto,saldoAntes:cliente.saldo || 0,fecha:new Date(item.fecha+'T00:00:00').getTime(),numeroOp:obtenerSiguienteNumeroOperacion(),tipoDestino:item.tipo === 'monedero' ? 'monedero' : 'tarjeta',numeroDestino:item.tipo === 'monedero' ? item.destino_completo : (tarjetaEnmascaradaValida(item.beneficiario_enmascarado, item.destino) ? item.beneficiario_enmascarado : '••••'+item.destino),banco:'BPA',prestamoAutomatico:true,smsBpaId:item.id,referenciaBpa:item.referencia || null,idMonederoBpa:item.id_monedero || null,fechaFuenteBpa:item.fecha_fuente || 'sms'});
             recalcularSaldos(iniciales,[clienteId]); payload = JSON.parse(serializeState());
         } finally { aplicarPayload(JSON.parse(original)); }
         registroSmsEnCurso = true; boton.disabled = true; suppressRealtime = true;
