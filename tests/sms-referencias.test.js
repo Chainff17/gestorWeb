@@ -18,10 +18,10 @@ async function registrar(){let select=d.querySelector('#listaSmsPendientes selec
  assert.equal(card.referenciaBpa,'T999TEST');assert.equal(card.numeroDestino,'9234XXXXXXXX1111');assert.equal(wallet.referenciaBpa,'BR000TEST');assert.equal(wallet.idMonederoBpa,'TMW000TEST');assert.equal(wallet.tipoDestino,'monedero');assert.equal(wallet.numeroDestino,'5350002222');assert.equal(wallet.fechaFuenteBpa,'recepcion');assert.equal(snapshot.payload.clientes[0].saldo,349.5);
  d.querySelector('#bottomMenu [data-section=historial]').click();
  d.querySelector(`#listaHistorial [data-action="copy-transfer"][data-id="${wallet.id}"]`).click();await tick();
- assert.equal(copied,originalWallet.replace('Banco Popular de Ahorro: La recarga de la cuenta CUP se realizo con exito.','Gestor: Confirmación de recarga de monedero').replace('Saldo Restante: 900.00 CUP.','Saldo Restante: 349.50 CUP'));
+ assert.equal(copied,originalWallet.replace('Saldo Restante: 900.00 CUP.','Saldo Restante: 349.50 CUP')+'\n(Saldo de Gestor)');
  assert(!JSON.stringify(snapshot.payload).includes('Saldo Restante')); assert(originalWallet.includes('900.00 CUP.'));
  offline=true;copied='';d.querySelector(`#listaHistorial [data-action="copy-transfer"][data-id="${wallet.id}"]`).click();await tick();assert.equal(copied,'');offline=false;
- d.querySelector(`#listaHistorial [data-action="copy-transfer"][data-id="${card.id}"]`).click();await tick();assert.equal(copied,originalCard.replace('Banco Popular de Ahorro: La Transferencia fue completada.','Gestor: Confirmación de transferencia').replace('Saldo restante: CR 900.00 CUP','Saldo Restante: 449.75 CUP'));
+ d.querySelector(`#listaHistorial [data-action="copy-transfer"][data-id="${card.id}"]`).click();await tick();assert.equal(copied,originalCard.replace('Banco Popular de Ahorro: La Transferencia fue completada.','Banco Popular de Ahorro:  La Transferencia fue completada.').replace('Saldo restante: CR 900.00 CUP','Saldo Restante: 449.75 CUP')+'\n(Saldo de Gestor)');
  const guardado=originalCard;copied='';originalCard=guardado.replace('Saldo restante: CR 900.00 CUP','');d.querySelector(`#listaHistorial [data-action="copy-transfer"][data-id="${card.id}"]`).click();await tick();assert.equal(copied,'');
  originalCard=guardado+'\nSaldo restante: 100.00 CUP';d.querySelector(`#listaHistorial [data-action="copy-transfer"][data-id="${card.id}"]`).click();await tick();assert.equal(copied,'');originalCard=guardado;dbCardAmount=60;d.querySelector(`#listaHistorial [data-action="copy-transfer"][data-id="${card.id}"]`).click();await tick();assert.equal(copied,'');dbCardAmount=50.25;
  assert.equal(w.beneficiarioEnmascaradoSms(originalCard,'1111'),'9234XXXXXXXX1111');
@@ -32,7 +32,8 @@ async function registrar(){let select=d.querySelector('#listaSmsPendientes selec
  assert.throws(()=>w.adaptarSaldoSms(originalCard,{saldoAntes:null,monto:50.25}));
  assert.throws(()=>w.adaptarSaldoSms(originalCard.replace('Banco Popular de Ahorro:', 'Remitente desconocido:'),{saldoAntes:100,monto:50.25}));
  assert.throws(()=>w.adaptarSaldoSms(originalCard+'\nBanco Popular de Ahorro: La Transferencia fue completada.',{saldoAntes:100,monto:50.25}));
- assert.match(w.adaptarSaldoSms(originalCard.replace(/\n/g,'\r\n'),{saldoAntes:100,monto:50.25}),/49\.75 CUP\r\n|49\.75 CUP$/);
+ assert.match(w.adaptarSaldoSms(originalCard.replace(/\n/g,'\r\n'),{saldoAntes:100,monto:50.25}),/49\.75 CUP\r\n\(Saldo de Gestor\)$/);
+ assert.match(w.adaptarSaldoSms(originalCard+'\n',{saldoAntes:100,monto:50.25}),/49\.75 CUP\n\(Saldo de Gestor\)$/);
  copied='';w.confirm=()=>false;d.querySelector('#listaHistorial [data-action="copy-transfer"][data-id="legacy"]').click();await tick();assert.equal(copied,'');w.confirm=()=>true;
  d.querySelector('#listaHistorial [data-action="copy-transfer"][data-id="legacy"]').click();await tick();assert.match(copied,/Nro\. Transacción: LEGACYREF/);assert.match(copied,/Saldo Restante: 500.00 CUP/);
  console.log('OK: copia adaptada con saldo de la operación y resúmenes antiguos');dom.window.close();
