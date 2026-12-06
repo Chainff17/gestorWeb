@@ -1997,6 +1997,10 @@
         <!-- ===== INICIO ===== -->
         <div id="section-inicio" class="section visible">
             <div class="home-heading"><div><span class="home-kicker">TODO EN UN LUGAR <span aria-hidden="true">✳</span></span><h1 id="homeGreeting">Tu día, en orden.</h1><p>Tu gestión, más simple.</p></div><span class="home-sparkle" aria-hidden="true">✳</span></div>
+            <div id="avisoSmsInicio" class="backup-reminder">
+                <span id="textoAvisoSms" role="status" aria-live="polite">Consultá los comprobantes BPA pendientes.</span>
+                <button type="button" id="irPendientesSms">Ver pendientes</button>
+            </div>
             <div id="avisoRespaldo" class="backup-reminder" hidden><span id="textoRespaldo"></span><button type="button" id="irRespaldo">Respaldo</button></div>
             <div class="card resumen-diario"><div class="home-activity-header"><div><span class="home-kicker">HOY</span><h2>Resumen diario</h2></div><button type="button" id="verMovimientosHoy">Ver movimientos →</button></div><div class="resumen-diario-grid"><div>Recibido bruto<strong id="hoyRecibido">$0.00</strong></div><div>Transferido<strong id="hoyTransferido">$0.00</strong></div><div>Comisiones<strong id="hoyComisiones">$0.00</strong></div></div><small>Según la fecha registrada; comisiones de recibos del día.</small></div>
             <div class="dashboard-grid"><div class="dashboard-primary">
@@ -3034,16 +3038,16 @@
 
     window.addEventListener('online', async () => {
         actualizarEstadoConexion();
-        if (usuarioActual) { if (preferenciasPendientes) enviarPreferencias(); else cargarPreferencias(false); actualizarTasas(); }
+        if (usuarioActual) { if (preferenciasPendientes) enviarPreferencias(); else cargarPreferencias(false); actualizarTasas(); if (currentSection === 'inicio') actualizarAvisoSms(); }
         if (usuarioActual && !revisionConocida) await cargarDatosUsuario();
         else if (usuarioActual && pendingPush && !hayConflicto) { setSync('saving'); pushCloud(); }
         else if (usuarioActual && hayConflicto) setSync('conflict');
         else if (usuarioActual && revisionConocida) setSync('saved');
     });
-    window.addEventListener('offline', () => { actualizarEstadoConexion(); setSync('offline'); });
+    window.addEventListener('offline', () => { actualizarEstadoConexion(); setSync('offline'); if (usuarioActual) { solicitudAvisoSms++; $('textoAvisoSms').textContent = 'Sin conexión: no se pudo consultar la cantidad de comprobantes pendientes.'; } });
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden' && pendingPush) pushCloud();
-        if (document.visibilityState === 'visible' && usuarioActual) { if (preferenciasPendientes) enviarPreferencias(); else cargarPreferencias(false); }
+        if (document.visibilityState === 'visible' && usuarioActual) { if (preferenciasPendientes) enviarPreferencias(); else cargarPreferencias(false); if (currentSection === 'inicio') actualizarAvisoSms(); }
     });
     window.addEventListener('beforeunload', () => {
         if (usuarioActual && (pendingPush || saveTimer)) {
@@ -3115,6 +3119,7 @@
 
     async function entrarConSesion(session) {
         const user = session.user;
+        solicitudAvisoSms++; $('textoAvisoSms').textContent = 'Consultá los comprobantes BPA pendientes.';
         usuarioActual = {
             id: user.id,
             email: user.email || '',
@@ -3138,6 +3143,7 @@
     }
 
     async function salirDeApp() {
+        solicitudAvisoSms++; $('textoAvisoSms').textContent = 'Consultá los comprobantes BPA pendientes.';
         solicitudSms++; solicitudSeguimientoSms++; smsPendientes = []; $('listaSmsPendientes').replaceChildren(); $('estadoSmsPendientes').textContent = 'Pulsa actualizar para consultar.';
         $('referenciaSeguimientoSms').value = ''; $('resultadoSeguimientoSms').textContent = '';
         $('smsBpa').value = ''; limpiarAnalisisSmsBpa();
@@ -3389,7 +3395,7 @@
         $('cerrarAcciones').focus();
     }
 
-    function cambiarSeccion(section) {
+    function cambiarSeccion(section, centrarBandejaSms = false) {
         const target = $('section-' + section);
         if (!target) return;
         currentSection = section;
@@ -3406,10 +3412,11 @@
         const dropBtn = document.querySelector('#dropdownMenu button[data-section="' + section + '"]');
         if (dropBtn) dropBtn.classList.add('active-drop');
         refresh();
+        if (section === 'inicio' && usuarioActual) actualizarAvisoSms();
         if (section === 'operaciones') {
             if (usuarioActual) cargarSmsPendientes();
             setTimeout(() => {
-                const target2 = opTab === 'recibir' ? $('recibirMonto') : $('transferirMonto');
+                const target2 = centrarBandejaSms ? $('cargarSmsPendientes') : (opTab === 'recibir' ? $('recibirMonto') : $('transferirMonto'));
                 if (target2 && currentSection === 'operaciones') target2.focus();
             }, 120);
         }
@@ -4034,7 +4041,22 @@
         const tarjeta = campos[0][1].trim();
         return tarjetaEnmascaradaValida(tarjeta, ultimos) ? tarjeta : null;
     }
-    let smsPendientes = [], solicitudSms = 0, solicitudSeguimientoSms = 0, registroSmsEnCurso = false;
+    let smsPendientes = [], solicitudSms = 0, solicitudSeguimientoSms = 0, solicitudAvisoSms = 0, registroSmsEnCurso = false;
+    async function actualizarAvisoSms() {
+        if (!usuarioActual || !sb) return;
+        const usuarioId = usuarioActual.id, solicitud = ++solicitudAvisoSms;
+        if (!navigator.onLine) { $('textoAvisoSms').textContent = 'Sin conexión: no se pudo consultar la cantidad de comprobantes pendientes.'; return; }
+        $('textoAvisoSms').textContent = 'Consultando comprobantes BPA pendientes…';
+        try {
+            // Contar en el servidor evita limitar el aviso a los primeros 200 de la bandeja.
+            const {count, error} = await sb.from('gestor_sms_bpa').select('id', {count:'exact', head:true}).eq('user_id', usuarioId).eq('estado','pendiente');
+            if (!usuarioActual || usuarioActual.id !== usuarioId || solicitud !== solicitudAvisoSms) return;
+            if (error || !Number.isSafeInteger(count) || count < 0) throw error || new Error('Sin recuento');
+            $('textoAvisoSms').textContent = count === 0 ? 'No hay comprobantes BPA pendientes en tu cuenta.' : (count === 1 ? 'Hay 1 comprobante BPA pendiente de asignar.' : 'Hay ' + count + ' comprobantes BPA pendientes de asignar.');
+        } catch (_) {
+            if (usuarioActual && usuarioActual.id === usuarioId && solicitud === solicitudAvisoSms) $('textoAvisoSms').textContent = 'No se pudo consultar la cantidad de comprobantes pendientes. Revisá la conexión.';
+        }
+    }
     async function consultarSeguimientoSms() {
         const referencia = $('referenciaSeguimientoSms').value.trim();
         const salida = $('resultadoSeguimientoSms'), solicitud = ++solicitudSeguimientoSms;
@@ -4116,7 +4138,7 @@
             }
             if (serializeState() !== original || revisionBase !== rev || pendingPush || hayConflicto) { mostrarConflicto(); return; }
             revisionBase = data.revision; revisionConocida = true; aplicarPayload(payload); saveLocal(); confirmarSyncFinanciera(); setSync('saved'); refresh();
-            smsPendientes = smsPendientes.filter(x => x.id !== item.id); renderSmsPendientes();
+            smsPendientes = smsPendientes.filter(x => x.id !== item.id); renderSmsPendientes(); actualizarAvisoSms();
             showToast('Transferencia registrada para ' + cliente.nombre, 'success');
         } catch (_) {
             if (usuarioActual && usuarioActual.id === userId) { showToast('No se pudo confirmar el resultado. Sincronizá y actualizá la bandeja antes de reintentar.', 'error'); setSync('error'); }
@@ -5597,11 +5619,12 @@
         ['recibirMonto','transferirMonto','numeroDestino','recibirFecha','transferirFecha','recibirCliente','transferirCliente','destinosRecientes'].forEach(id => { $(id).addEventListener('input', actualizarAvisosDuplicados); $(id).addEventListener('change', actualizarAvisosDuplicados); });
         $('btnRegistrarRecibo').addEventListener('click', registrarRecibo);
         $('btnRegistrarTransferencia').addEventListener('click', registrarTransferencia);
+        $('irPendientesSms').addEventListener('click', () => cambiarSeccion('operaciones', true));
         $('cargarSmsPendientes').addEventListener('click', cargarSmsPendientes);
         $('buscarSeguimientoSms').addEventListener('click', consultarSeguimientoSms);
         $('referenciaSeguimientoSms').addEventListener('input', () => { solicitudSeguimientoSms++; $('resultadoSeguimientoSms').textContent = ''; });
         setupEnter('referenciaSeguimientoSms','buscarSeguimientoSms');
-        setInterval(() => { if (usuarioActual && currentSection === 'operaciones' && navigator.onLine && !registroSmsEnCurso) cargarSmsPendientes(); }, 45000);
+        setInterval(() => { if (usuarioActual && document.visibilityState === 'visible' && navigator.onLine && !registroSmsEnCurso) { if (currentSection === 'operaciones') cargarSmsPendientes(); else if (currentSection === 'inicio') actualizarAvisoSms(); } }, 45000);
         $('smsBpa').addEventListener('input', limpiarAnalisisSmsBpa);
         $('analizarSmsBpa').addEventListener('click', revisarSmsBpa);
         $('usarSmsBpa').addEventListener('click', usarDatosSmsBpa);
