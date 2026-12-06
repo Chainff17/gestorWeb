@@ -1,0 +1,16 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.gestorweb.sms'
+    compileSdk 35
+    defaultConfig {
+        // App independiente: nunca reemplaza la cola ni la app del padre.
+        applicationId 'com.gestorweb.unificado.prueba'
+        minSdk 33
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0-dev'
+    }
+    sourceSets { main.java.srcDirs += ['../../android-sms/app/src/main/java'] }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
