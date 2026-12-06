@@ -55,6 +55,7 @@ const {chromium} = require('playwright-core');
       await page.click('#btnMostrarListaClientes'); await page.locator('#listaClientesResumen [data-action=ficha-cliente]').first().click();
       await page.locator('#modalFicha details').last().locator('summary').click(); await check('ficha'); await page.click('#cerrarFicha');
       await page.click('#abrirAcciones'); await check('acciones'); await page.click('#accionRecibir'); await check('recibir');
+      await page.locator('#bandejaSmsBpa details summary').click(); await check('seguimiento SMS');
       await page.click('#btnMostrarTransferir'); await check('transferir');
       await page.locator('#sub-transferir details summary').click(); await check('revisar SMS');
       await page.click('#bottomMenu [data-section=historial]'); await check('historial');
