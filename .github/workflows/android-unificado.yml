@@ -1,0 +1,50 @@
+name: Gestor Android unificado - prueba
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'android-unificado/**'
+      - 'android-sms/**'
+      - '.github/workflows/android-unificado.yml'
+  pull_request:
+    paths:
+      - 'android-unificado/**'
+      - 'android-sms/**'
+      - '.github/workflows/android-unificado.yml'
+permissions:
+  contents: read
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Comprobar aislamiento y configuración
+        run: python3 android-unificado/tests/config_test.py
+      - name: Probar límites de navegación
+        run: |
+          mkdir -p /tmp/gestor-unificado-test
+          javac -encoding UTF-8 -d /tmp/gestor-unificado-test android-unificado/app/src/main/java/com/gestorweb/sms/SitioSeguro.java android-unificado/tests/SitioSeguroTest.java
+          java -cp /tmp/gestor-unificado-test com.gestorweb.sms.SitioSeguroTest
+      - name: Probar analizador y recepción compartidos
+        run: |
+          mkdir -p /tmp/gestor-parser-test /tmp/gestor-receiver-test
+          javac -encoding UTF-8 -d /tmp/gestor-parser-test android-sms/app/src/main/java/com/gestorweb/sms/BpaParser.java android-sms/tests/ParserTest.java
+          java -cp /tmp/gestor-parser-test ParserTest
+          javac -encoding UTF-8 -d /tmp/gestor-receiver-test $(find android-sms/tests/fakes -name '*.java') android-sms/app/src/main/java/com/gestorweb/sms/BpaParser.java android-sms/app/src/main/java/com/gestorweb/sms/SmsReceiver.java android-sms/tests/ReceiverTest.java
+          java -cp /tmp/gestor-receiver-test com.gestorweb.sms.ReceiverTest
+      - name: Compilar APK de prueba independiente
+        run: gradle --no-daemon -p android-unificado :app:assembleDebug
+      - name: Guardar APK de prueba interna
+        uses: actions/upload-artifact@v4
+        with:
+          name: gestor-unificado-debug
+          path: android-unificado/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
