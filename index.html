@@ -2077,6 +2077,13 @@
                 <button type="button" id="cargarSmsPendientes" class="btn-small btn-secondary">Actualizar pendientes</button>
                 <p id="estadoSmsPendientes" class="hint" role="status">Pulsa actualizar para consultar.</p>
                 <div id="listaSmsPendientes"></div>
+                <details style="margin-top:14px">
+                    <summary style="min-height:44px;padding:10px 0;cursor:pointer">🔎 Consultar estado por número de transacción</summary>
+                    <p class="hint">Consultá si un comprobante llegó a esta cuenta y si está pendiente o ya fue registrado. No se modifica ningún dato.</p>
+                    <div class="form-group"><label for="referenciaSeguimientoSms">Nro. de transacción del SMS</label><input type="search" id="referenciaSeguimientoSms" maxlength="80" autocomplete="off" placeholder="Ej.: ABC123"></div>
+                    <button type="button" id="buscarSeguimientoSms" class="btn-small btn-secondary">Consultar estado</button>
+                    <p id="resultadoSeguimientoSms" class="hint" role="status" aria-live="polite"></p>
+                </details>
             </div>
 
             <div id="sub-recibir" class="card">
@@ -2352,6 +2359,7 @@
                     <div class="stat-card"><div class="monto" id="statTransferencias">0</div><div class="label">Transferencias</div></div>
                     <div class="stat-card"><div class="monto" id="statFinanzas">0</div><div class="label">Finanzas</div></div>
                 </div>
+                <p id="estadoSyncRespaldo" class="hint" role="status"></p>
                 <p id="estadoRespaldo" style="font-size:.78rem;color:var(--text-secondary);line-height:1.5;margin:10px 0"></p>
                 <button class="btn-small btn-primary" id="btnSyncNow" style="width:100%; margin-bottom:6px;">☁️ Sincronizar ahora</button>
                 <button class="btn-small btn-secondary" id="btnInstalarApp" type="button" style="width:100%;margin-bottom:6px">📲 Instalar Gestor</button>
@@ -2660,8 +2668,20 @@
        ESTADO DE SINCRONIZACIÓN (UI)
        ============================================================ */
     let modoSyncActual = 'local';
+    const mensajesSync = {saved:'Los cambios financieros están sincronizados con la nube.', saving:'Hay cambios guardándose. Esperá antes de cerrar sesión.', pending:'Hay cambios locales pendientes. Conectate y sincronizá antes de salir.', offline:'Sin conexión. Los cambios locales pueden estar pendientes; conservá este dispositivo.', error:'No se pudo sincronizar. Revisá la conexión y conservá este dispositivo.', conflict:'Hay versiones distintas. Exportá una copia local y resolvé el conflicto.', local:'Los datos están en este dispositivo; revisá la conexión.'};
+    function confirmarSyncFinanciera() {
+        if (!usuarioActual) return;
+        try { localStorage.setItem('gestor_sync_confirmada_' + usuarioActual.id, String(Date.now())); } catch (_) {}
+    }
+    function descripcionSync(mode) {
+        let ultima = 0;
+        try { if (usuarioActual) ultima = Number(localStorage.getItem('gestor_sync_confirmada_' + usuarioActual.id)) || 0; } catch (_) {}
+        const fecha = ultima > 0 && ultima <= Date.now() ? ' Última confirmación financiera en este dispositivo: ' + new Date(ultima).toLocaleString('es-ES') + '.' : ' Sin confirmación financiera registrada en este dispositivo.';
+        return (mensajesSync[mode] || mensajesSync.local) + fecha + ' La bandeja de SMS se consulta por separado.';
+    }
     function setSync(mode) {
         modoSyncActual = mode;
+        $('estadoSyncRespaldo').textContent = 'Datos financieros: ' + descripcionSync(mode);
         const el = $('syncStatus');
         if (!el) return;
         const map = {
@@ -2734,7 +2754,7 @@
             clearTimeout(saveTimer); saveTimer = setTimeout(pushCloud, 1000);
             return false;
         }
-        pendingPush = false; saveLocal(); setSync('saved'); return true;
+        pendingPush = false; saveLocal(); confirmarSyncFinanciera(); setSync('saved'); return true;
     }
 
     function persist() {
@@ -2955,19 +2975,19 @@
         const revisionRemota = data ? data.revision : null;
         if (local && data && stable(local) === stable(data.payload)) {
             revisionBase = revisionRemota; revisionConocida = true; pendingPush = false;
-            aplicarPayload(data.payload); saveLocal(); setSync('saved');
+            aplicarPayload(data.payload); saveLocal(); confirmarSyncFinanciera(); setSync('saved');
         } else if (local && data && (!meta || pendingPush)) {
             if (!revisionConocida || revisionBase !== revisionRemota) mostrarConflicto();
             else { setSync('pending'); pushCloud(); }
         } else if (data) {
             revisionBase = revisionRemota; revisionConocida = true; pendingPush = false;
-            aplicarPayload(data.payload); saveLocal(); setSync('saved');
+            aplicarPayload(data.payload); saveLocal(); confirmarSyncFinanciera(); setSync('saved');
         } else if (local && revisionConocida && revisionBase !== null) {
             mostrarConflicto();
         } else {
             revisionBase = null; revisionConocida = true;
             if (local) { pendingPush = true; saveLocal(); pushCloud(); }
-            else setSync('saved');
+            else { confirmarSyncFinanciera(); setSync('saved'); }
         }
         renumerar(); refresh(); suscribirRealtime();
     }
@@ -3006,7 +3026,7 @@
                 $('modalConflicto').classList.remove('open');
                 if (!await pushCloud() && !hayConflicto) showToast('No se pudo sincronizar la copia local.', 'error');
             } else {
-                aplicarPayload(remoto.payload); pendingPush = false; renumerar(); saveLocal(); refresh(); setSync('saved');
+                aplicarPayload(remoto.payload); pendingPush = false; renumerar(); saveLocal(); refresh(); confirmarSyncFinanciera(); setSync('saved');
                 $('modalConflicto').classList.remove('open');
             }
         } catch (error) { showToast('No se pudo leer la nube; tus datos locales siguen intactos.', 'error'); }
@@ -3118,7 +3138,8 @@
     }
 
     async function salirDeApp() {
-        solicitudSms++; smsPendientes = []; $('listaSmsPendientes').replaceChildren(); $('estadoSmsPendientes').textContent = 'Pulsa actualizar para consultar.';
+        solicitudSms++; solicitudSeguimientoSms++; smsPendientes = []; $('listaSmsPendientes').replaceChildren(); $('estadoSmsPendientes').textContent = 'Pulsa actualizar para consultar.';
+        $('referenciaSeguimientoSms').value = ''; $('resultadoSeguimientoSms').textContent = '';
         $('smsBpa').value = ''; limpiarAnalisisSmsBpa();
         cerrarRespaldo(); cerrarFicha(); cerrarImportacion(); $('modalEstadoSync').classList.remove('open'); $('listaCopias').replaceChildren(); $('listaCopiasLocales').replaceChildren(); mostrandoArchivados = false;
         preferenciasActuales = null; preferenciasPendientes = false; versionPreferencias++;
@@ -4013,7 +4034,26 @@
         const tarjeta = campos[0][1].trim();
         return tarjetaEnmascaradaValida(tarjeta, ultimos) ? tarjeta : null;
     }
-    let smsPendientes = [], solicitudSms = 0, registroSmsEnCurso = false;
+    let smsPendientes = [], solicitudSms = 0, solicitudSeguimientoSms = 0, registroSmsEnCurso = false;
+    async function consultarSeguimientoSms() {
+        const referencia = $('referenciaSeguimientoSms').value.trim();
+        const salida = $('resultadoSeguimientoSms'), solicitud = ++solicitudSeguimientoSms;
+        if (!/^[A-Za-z0-9-]{1,80}$/.test(referencia)) { salida.textContent = 'Ingresá el número de transacción completo (letras, números o guiones).'; return; }
+        if (!sb || !usuarioActual) { salida.textContent = 'Iniciá sesión para consultar.'; return; }
+        const userId = usuarioActual.id;
+        salida.textContent = 'Consultando esta cuenta…';
+        try {
+            const {data, error} = await sb.from('gestor_sms_bpa').select('fecha,monto,destino,tipo,estado').eq('user_id',userId).eq('referencia',referencia).maybeSingle();
+            if (!usuarioActual || usuarioActual.id !== userId || solicitud !== solicitudSeguimientoSms) return;
+            if (error) throw error;
+            if (!data) { salida.textContent = 'No se encontró en esta cuenta. Puede que aún no se haya enviado desde el teléfono, que la referencia sea otra o que use otra cuenta. Consultá la lista de la app auxiliar y actualizá la bandeja.'; return; }
+            const detalle = (data.tipo === 'monedero' ? 'Recarga de monedero' : 'Transferencia') + ' · ' + data.fecha + ' · ' + Number(data.monto).toFixed(2) + ' CUP · destino terminado en ' + data.destino + '. ';
+            const estado = data.estado === 'pendiente' ? 'Llegó a Gestor y está pendiente de asignar. Actualizá pendientes para revisarlo y elegir el cliente.' : data.estado === 'registrado' ? 'Este comprobante fue registrado en Gestor. Revisá el historial de operaciones.' : 'Estado no reconocido; actualizá y revisá la bandeja.';
+            salida.textContent = detalle + estado + ' El SMS no confirma la acreditación bancaria.';
+        } catch (_) {
+            if (usuarioActual && usuarioActual.id === userId && solicitud === solicitudSeguimientoSms) salida.textContent = 'No se pudo consultar. Revisá la conexión e intentá de nuevo; no se modificaron datos.';
+        }
+    }
     async function cargarSmsPendientes() {
         if (!sb || !usuarioActual) return;
         const id = usuarioActual.id, solicitud = ++solicitudSms;
@@ -4031,7 +4071,7 @@
             if (cambios || !$('listaSmsPendientes').children.length) renderSmsPendientes();
             else $('estadoSmsPendientes').textContent = 'Pendientes: ' + smsPendientes.length;
         } catch (_) {
-            if (usuarioActual && usuarioActual.id === id && solicitud === solicitudSms) $('estadoSmsPendientes').textContent = 'No se pudieron cargar los comprobantes. Revisá la conexión e intentá de nuevo.';
+            if (usuarioActual && usuarioActual.id === id && solicitud === solicitudSms) $('estadoSmsPendientes').textContent = 'No se pudieron actualizar los comprobantes. La lista visible podría estar desactualizada; revisá la conexión e intentá de nuevo.';
         }
     }
     function renderSmsPendientes() {
@@ -4075,7 +4115,7 @@
                 return;
             }
             if (serializeState() !== original || revisionBase !== rev || pendingPush || hayConflicto) { mostrarConflicto(); return; }
-            revisionBase = data.revision; revisionConocida = true; aplicarPayload(payload); saveLocal(); setSync('saved'); refresh();
+            revisionBase = data.revision; revisionConocida = true; aplicarPayload(payload); saveLocal(); confirmarSyncFinanciera(); setSync('saved'); refresh();
             smsPendientes = smsPendientes.filter(x => x.id !== item.id); renderSmsPendientes();
             showToast('Transferencia registrada para ' + cliente.nombre, 'success');
         } catch (_) {
@@ -5558,6 +5598,9 @@
         $('btnRegistrarRecibo').addEventListener('click', registrarRecibo);
         $('btnRegistrarTransferencia').addEventListener('click', registrarTransferencia);
         $('cargarSmsPendientes').addEventListener('click', cargarSmsPendientes);
+        $('buscarSeguimientoSms').addEventListener('click', consultarSeguimientoSms);
+        $('referenciaSeguimientoSms').addEventListener('input', () => { solicitudSeguimientoSms++; $('resultadoSeguimientoSms').textContent = ''; });
+        setupEnter('referenciaSeguimientoSms','buscarSeguimientoSms');
         setInterval(() => { if (usuarioActual && currentSection === 'operaciones' && navigator.onLine && !registroSmsEnCurso) cargarSmsPendientes(); }, 45000);
         $('smsBpa').addEventListener('input', limpiarAnalisisSmsBpa);
         $('analizarSmsBpa').addEventListener('click', revisarSmsBpa);
@@ -5638,6 +5681,7 @@
 
         /* --- Base de datos --- */
         $('btnSyncNow').addEventListener('click', async () => {
+            if (!navigator.onLine) { setSync('offline'); showToast('Sin conexión. Conservá este dispositivo y volvé a intentar.', 'error'); return; }
             setSync('saving');
             const guardado = await pushCloud();
             showToast(guardado ? '☁️ Sincronizado con la nube' : (hayConflicto ? '⚠️ Resolvé el conflicto antes de sincronizar.' : '⚠️ No se pudo sincronizar; revisa la conexión y conserva este dispositivo.'), guardado ? 'success' : 'error');
@@ -5659,8 +5703,7 @@
         $('conflictoLocal').addEventListener('click', () => resolverConflicto(true));
         $('conflictoDespues').addEventListener('click', () => $('modalConflicto').classList.remove('open'));
         $('syncStatus').addEventListener('click', () => {
-            const mensajes = {saved:'Los cambios financieros están sincronizados con la nube.', saving:'Hay cambios guardándose. Esperá antes de cerrar sesión.', pending:'Hay cambios locales pendientes. Conectate y sincronizá antes de salir.', offline:'Sin conexión. Los cambios locales esperan sincronización.', error:'No se pudo sincronizar. Revisá la conexión y conservá este dispositivo.', conflict:'Hay versiones distintas. Exportá una copia local y resolvé el conflicto.', local:'Los datos están en este dispositivo; revisá la conexión.'};
-            $('detalleEstadoSync').textContent = mensajes[modoSyncActual] || mensajes.local;
+            $('detalleEstadoSync').textContent = descripcionSync(modoSyncActual);
             $('accionEstadoSync').textContent = hayConflicto ? 'Resolver conflicto' : 'Ir a respaldo y datos';
             $('modalEstadoSync').classList.add('open'); $('cerrarEstadoSync').focus();
         });
