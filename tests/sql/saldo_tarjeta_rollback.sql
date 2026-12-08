@@ -1,3 +1,4 @@
+-- Prueba histórica de la migración 007; ejecutar antes de la 008.
 BEGIN;
 DO $$
 DECLARE a uuid := gen_random_uuid(); b uuid := gen_random_uuid(); r jsonb; n integer;
