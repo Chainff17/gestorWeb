@@ -2209,6 +2209,18 @@
                 <div class="saldo-total" style="-webkit-text-fill-color:white; color:white;" id="saldoTotal">$0.00</div>
                 <div class="saldo-label" style="color:rgba(255,255,255,0.7);">Saldo total de clientes activos y archivados</div>
             </div>
+            <div class="card" id="compararSaldoTarjeta">
+                <h3>💳 Comparar con mi tarjeta</h3>
+                <p class="hint">Anotá manualmente el saldo que ves en el banco. Se guarda en tu cuenta de Gestor; no se consulta ni actualiza automáticamente con el banco.</p>
+                <p id="estadoSaldoTarjeta" class="hint" role="status" aria-live="polite">Abrí Saldos para consultar.</p>
+                <div id="resultadoSaldoTarjeta" class="preview-box"></div>
+                <div class="form-group"><label for="nuevoSaldoTarjeta">Nuevo saldo de la tarjeta (CUP)</label><input id="nuevoSaldoTarjeta" type="text" inputmode="decimal" autocomplete="off" placeholder="Ej.: 1500.00" maxlength="14"></div>
+                <div style="display:flex;flex-wrap:wrap;gap:8px">
+                    <button type="button" id="guardarSaldoTarjeta" class="btn-small btn-primary">Guardar saldo</button>
+                    <button type="button" id="actualizarSaldoTarjeta" class="btn-small btn-secondary">Actualizar consulta</button>
+                </div>
+                <p class="hint">Diferencia = saldo de la tarjeta − total de clientes activos y archivados, incluidos saldos negativos. Es una comparación; no modifica saldos ni operaciones. No incluye saldos en otras cuentas o tarjetas. El saldo anotado se guarda por separado: no está incluido en el respaldo financiero ni se borra al borrar los datos financieros.</p>
+            </div>
             <div class="card">
                 <h3 style="margin-bottom:10px;">Saldo por Cliente</h3>
                 <div id="saldosPorCliente"></div>
@@ -2685,6 +2697,7 @@
     }
     function setSync(mode) {
         modoSyncActual = mode;
+        if (currentSection === 'saldo') renderComparacionTarjeta();
         $('estadoSyncRespaldo').textContent = 'Datos financieros: ' + descripcionSync(mode);
         const el = $('syncStatus');
         if (!el) return;
@@ -3119,6 +3132,7 @@
 
     async function entrarConSesion(session) {
         const user = session.user;
+        reiniciarSaldoTarjeta();
         solicitudAvisoSms++; $('textoAvisoSms').textContent = 'Consultá los comprobantes BPA pendientes.';
         usuarioActual = {
             id: user.id,
@@ -3143,6 +3157,7 @@
     }
 
     async function salirDeApp() {
+        reiniciarSaldoTarjeta();
         solicitudAvisoSms++; $('textoAvisoSms').textContent = 'Consultá los comprobantes BPA pendientes.';
         solicitudSms++; solicitudSeguimientoSms++; smsPendientes = []; $('listaSmsPendientes').replaceChildren(); $('estadoSmsPendientes').textContent = 'Pulsa actualizar para consultar.';
         $('referenciaSeguimientoSms').value = ''; $('resultadoSeguimientoSms').textContent = '';
@@ -3413,6 +3428,7 @@
         if (dropBtn) dropBtn.classList.add('active-drop');
         refresh();
         if (section === 'inicio' && usuarioActual) actualizarAvisoSms();
+        if (section === 'saldo' && usuarioActual && !$('nuevoSaldoTarjeta').value.trim()) cargarSaldoTarjeta();
         if (section === 'operaciones') {
             if (usuarioActual) cargarSmsPendientes();
             setTimeout(() => {
@@ -3505,7 +3521,7 @@
     function renderHeader() {
         actualizarAvisoRespaldo();
         $('clientesCountHeader').textContent = state.clientes.length;
-        $('saldoInicio').textContent = saldoInicioOculto ? '••••••' : formatearMoneda(state.clientes.reduce((acc, c) => acc + (c.saldo || 0), 0));
+        $('saldoInicio').textContent = saldoInicioOculto ? '••••••' : formatearMoneda(state.clientes.reduce((acc, c) => acc + (Number(c.saldo) || 0), 0));
         $('toggleSaldoInicio').textContent = saldoInicioOculto ? 'Mostrar' : 'Ocultar';
         $('toggleSaldoInicio').setAttribute('aria-pressed', String(saldoInicioOculto));
         $('toggleSaldoInicio').setAttribute('aria-label', saldoInicioOculto ? 'Mostrar saldos en pantalla' : 'Ocultar saldos en pantalla');
@@ -4245,9 +4261,96 @@
     /* ============================================================
        SECCIÓN SALDO
        ============================================================ */
+    // El saldo manual vive fuera del snapshot financiero: una versión web antigua no lo borra.
+    let saldoTarjetaDato = null, saldoTarjetaListo = false, saldoTarjetaGuardando = false, solicitudSaldoTarjeta = 0;
+    function reiniciarSaldoTarjeta() {
+        solicitudSaldoTarjeta++; saldoTarjetaDato = null; saldoTarjetaListo = false; saldoTarjetaGuardando = false;
+        $('nuevoSaldoTarjeta').value = ''; $('estadoSaldoTarjeta').textContent = 'Abrí Saldos para consultar.';
+        renderComparacionTarjeta();
+    }
+    function totalClientesComparable() {
+        let total = 0;
+        for (const c of state.clientes) {
+            if (!numeroFinancieroValido(c.saldo)) return null;
+            total += Number(c.saldo);
+        }
+        return Number.isFinite(total) && Math.abs(total) <= 9000000000000 ? Number(total.toFixed(2)) : null;
+    }
+    function renderComparacionTarjeta() {
+        const input = $('nuevoSaldoTarjeta');
+        if (saldoInicioOculto) input.value = '';
+        input.disabled = saldoInicioOculto || saldoTarjetaGuardando;
+        $('guardarSaldoTarjeta').disabled = saldoInicioOculto || saldoTarjetaGuardando || !saldoTarjetaListo;
+        $('actualizarSaldoTarjeta').disabled = saldoTarjetaGuardando;
+        const out = $('resultadoSaldoTarjeta');
+        if (saldoInicioOculto) { out.textContent = 'Saldos ocultos. Mostralos desde Inicio para consultar o editar.'; return; }
+        if (!saldoTarjetaListo) { out.textContent = 'La comparación estará disponible cuando se consulte la cuenta.'; return; }
+        if (!saldoTarjetaDato) { out.textContent = 'Todavía no anotaste un saldo de tarjeta.'; return; }
+        const total = totalClientesComparable();
+        const fecha = new Date(saldoTarjetaDato.actualizado_en);
+        const cuando = Number.isFinite(fecha.getTime()) ? fecha.toLocaleString('es-ES') : 'fecha no disponible';
+        const encabezado = 'Saldo de tarjeta anotado: ' + formatearMoneda(saldoTarjetaDato.saldo) + ' CUP\nAnotado o actualizado: ' + cuando + '.';
+        if (total === null) { out.textContent = encabezado + '\nNo se puede calcular: revisá los saldos de los clientes.'; return; }
+        const diferencia = Math.round((saldoTarjetaDato.saldo - total) * 100) / 100;
+        out.textContent = encabezado + '\nTotal de clientes: ' + formatearMoneda(total) + ' CUP\nDiferencia (tarjeta − clientes): ' + formatearMoneda(diferencia === 0 ? 0 : diferencia) + ' CUP' + (diferencia > 0 ? ' · La tarjeta supera el total.' : diferencia < 0 ? ' · La tarjeta está por debajo del total.' : ' · Los importes coinciden.') + (modoSyncActual === 'saved' ? '' : '\nLos datos de clientes de este dispositivo pueden no estar sincronizados.');
+    }
+    function leerRegistroTarjeta(row) {
+        if (!row || !numeroFinancieroValido(row.saldo) || Math.abs(Number(row.saldo)) > 9999999999.99 || !Number.isSafeInteger(Number(row.revision)) || Number(row.revision) < 1 || !row.actualizado_en) throw new Error('registro inválido');
+        return {saldo:Number(row.saldo), revision:Number(row.revision), actualizado_en:row.actualizado_en};
+    }
+    async function cargarSaldoTarjeta() {
+        if (!usuarioActual || !sb || saldoTarjetaGuardando) return;
+        const id = usuarioActual.id, solicitud = ++solicitudSaldoTarjeta;
+        saldoTarjetaListo = false; saldoTarjetaDato = null;
+        $('estadoSaldoTarjeta').textContent = navigator.onLine ? 'Consultando saldo anotado…' : 'Sin conexión: no se puede consultar el saldo anotado.';
+        renderComparacionTarjeta();
+        if (!navigator.onLine) return;
+        try {
+            const {data,error} = await sb.from('gestor_saldo_tarjeta_manual').select('saldo,revision,actualizado_en').eq('user_id',id).maybeSingle();
+            if (!usuarioActual || usuarioActual.id !== id || solicitud !== solicitudSaldoTarjeta) return;
+            if (error) throw error;
+            saldoTarjetaDato = data ? leerRegistroTarjeta(data) : null; saldoTarjetaListo = true;
+            $('estadoSaldoTarjeta').textContent = $('nuevoSaldoTarjeta').value.trim() ? 'Consulta actualizada. Revisá el saldo anotado antes de guardar el nuevo importe escrito.' : 'Consulta actualizada desde tu cuenta.';
+        } catch (_) {
+            if (!usuarioActual || usuarioActual.id !== id || solicitud !== solicitudSaldoTarjeta) return;
+            saldoTarjetaListo = false; saldoTarjetaDato = null;
+            $('estadoSaldoTarjeta').textContent = 'No se pudo consultar el saldo. Revisá la conexión y actualizá la consulta.';
+        }
+        renderComparacionTarjeta();
+    }
+    async function guardarSaldoTarjeta() {
+        if (!usuarioActual || !sb || !saldoTarjetaListo || saldoTarjetaGuardando || saldoInicioOculto) return;
+        const texto = $('nuevoSaldoTarjeta').value.trim();
+        if (!/^-?\d{1,10}(?:[.,]\d{1,2})?$/.test(texto) || Math.abs(Number(texto.replace(',', '.'))) > 9999999999.99) { $('estadoSaldoTarjeta').textContent = 'Ingresá un importe válido con hasta dos decimales, por ejemplo 1500.00.'; return; }
+        if (!navigator.onLine) { saldoTarjetaListo = false; saldoTarjetaDato = null; $('estadoSaldoTarjeta').textContent = 'Sin conexión. El importe escrito no se guardó; conservalo y actualizá la consulta al reconectar.'; renderComparacionTarjeta(); return; }
+        const id = usuarioActual.id, revision = saldoTarjetaDato ? saldoTarjetaDato.revision : 0;
+        const solicitud = ++solicitudSaldoTarjeta; saldoTarjetaGuardando = true;
+        $('estadoSaldoTarjeta').textContent = 'Guardando saldo anotado…'; renderComparacionTarjeta();
+        try {
+            const {data,error} = await sb.rpc('guardar_saldo_tarjeta_manual', {p_saldo:Number(texto.replace(',', '.')),p_revision:revision});
+            if (!usuarioActual || usuarioActual.id !== id || solicitud !== solicitudSaldoTarjeta) return;
+            if (error) throw error;
+            if (!data || data.ok !== true) {
+                saldoTarjetaListo = false; saldoTarjetaDato = null;
+                $('estadoSaldoTarjeta').textContent = 'El saldo cambió en otro dispositivo. Actualizá la consulta y revisá antes de volver a guardar; tu importe escrito se conserva.';
+            } else {
+                saldoTarjetaDato = leerRegistroTarjeta(data); saldoTarjetaListo = true;
+                if ($('nuevoSaldoTarjeta').value.trim() === texto) $('nuevoSaldoTarjeta').value = '';
+                $('estadoSaldoTarjeta').textContent = 'Saldo anotado guardado en tu cuenta. Actualizalo cuando cambie en el banco.';
+            }
+        } catch (_) {
+            if (!usuarioActual || usuarioActual.id !== id || solicitud !== solicitudSaldoTarjeta) return;
+            saldoTarjetaListo = false; saldoTarjetaDato = null;
+            $('estadoSaldoTarjeta').textContent = 'No se pudo confirmar el guardado. Actualizá la consulta antes de reintentar; tu importe escrito se conserva.';
+        } finally {
+            if (usuarioActual && usuarioActual.id === id && solicitud === solicitudSaldoTarjeta) { saldoTarjetaGuardando = false; renderComparacionTarjeta(); }
+        }
+    }
+
     function renderSaldo() {
-        const total = state.clientes.reduce((acc, c) => acc + (c.saldo || 0), 0);
+        const total = state.clientes.reduce((acc, c) => acc + (Number(c.saldo) || 0), 0);
         $('saldoTotal').textContent = mostrarSaldo(total);
+        renderComparacionTarjeta();
         const container = $('saldosPorCliente');
         if (!container) return;
         if (state.clientes.length === 0) {
@@ -5620,6 +5723,8 @@
         $('btnRegistrarRecibo').addEventListener('click', registrarRecibo);
         $('btnRegistrarTransferencia').addEventListener('click', registrarTransferencia);
         $('irPendientesSms').addEventListener('click', () => cambiarSeccion('operaciones', true));
+        $('guardarSaldoTarjeta').addEventListener('click', guardarSaldoTarjeta);
+        $('actualizarSaldoTarjeta').addEventListener('click', cargarSaldoTarjeta);
         $('cargarSmsPendientes').addEventListener('click', cargarSmsPendientes);
         $('buscarSeguimientoSms').addEventListener('click', consultarSeguimientoSms);
         $('referenciaSeguimientoSms').addEventListener('input', () => { solicitudSeguimientoSms++; $('resultadoSeguimientoSms').textContent = ''; });
