@@ -17,6 +17,7 @@ function input(v){el('nuevoSaldoTarjeta').value=v;el('nuevoSaldoTarjeta').dispat
  const antes=JSON.stringify(snapshot),prevTablas=tablas.length,prevRpc=rpcs.length;
  let escrituras=[];const original=w.Storage.prototype.setItem;w.Storage.prototype.setItem=function(k,v){escrituras.push([k,v]);return original.call(this,k,v)};
  input('100,25');assert.match(text(),/80\.05.*20\.20.*supera/s);assert.equal(escrituras.length,0);assert.equal(tablas.length,prevTablas);assert.equal(rpcs.length,prevRpc);
+ el('otroSaldoTarjeta').value='20,10';el('otroSaldoTarjeta').dispatchEvent(new w.Event('input'));assert.match(text(),/Suma introducida: \$120\.35.*40\.30/s);assert.equal(escrituras.length,0);el('otroSaldoTarjeta').value='';el('otroSaldoTarjeta').dispatchEvent(new w.Event('input'));
  input('80.05');assert.match(text(),/\$0\.00.*coinciden/);input('0');assert.match(text(),/\$-80\.05.*debajo/);input('-10.05');assert.match(text(),/\$-90\.10/);
  input('1.234');assert.match(text(),/importe válido/);input('');assert.match(text(),/Ingresá el saldo/);input('100,25');
  const remoto=structuredClone(snapshot.payload);remoto.clientes[0].saldo=110.10;realtime({new:{payload:remoto,revision:2}});assert.match(text(),/90\.05.*10\.20/s);
