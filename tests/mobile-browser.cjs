@@ -48,8 +48,25 @@ const {chromium} = require('playwright-core');
         }, {mobile});
         assert.deepEqual(issues, [], `${width}x${height} ${label}: ${issues.join('; ')}`);
       }
+      async function contrast(label, pairs) {
+        const results = await page.evaluate(pairs => {
+          function luminance(color) {
+            const values = color.match(/[\d.]+/g).slice(0,3).map(Number).map(n => {
+              const v = n / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+            });
+            return .2126 * values[0] + .7152 * values[1] + .0722 * values[2];
+          }
+          return pairs.map(([text, background]) => {
+            const fg = luminance(getComputedStyle(document.querySelector(text)).color);
+            const bg = luminance(getComputedStyle(document.querySelector(background)).backgroundColor);
+            return {text, background, ratio:(Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05)};
+          });
+        }, pairs);
+        for (const result of results) assert(result.ratio >= 4.5, `${label}: contraste insuficiente ${JSON.stringify(result)}`);
+      }
       await check('inicio'); await page.waitForFunction(() => document.querySelector('#textoAvisoSms').textContent.includes('3 comprobantes'));
-      await page.click('#irPendientesSms'); await check('bandeja desde inicio'); await page.locator('#listaSmsPendientes select').selectOption('a'); await page.locator('#listaSmsPendientes button').click(); await check('confirmación SMS'); await page.click('#cancelarRevisarSms'); await page.click('#bottomMenu [data-section=inicio]');
+      await contrast('claro', [['.home-heading h1','body'], ['.home-heading p','body'], ['#textoAvisoSms','#avisoSmsInicio'], ['.home-activity-header h2','.home-activity'], ['.bottom-menu button.active','.bottom-menu']]);
+      await page.click('#irPendientesSms'); await check('bandeja desde inicio'); await page.locator('#listaSmsPendientes select').selectOption('a'); await page.locator('#listaSmsPendientes button').click(); await check('confirmación SMS'); await contrast('SMS claro', [['.sms-status','.sms-status'], ['.sms-detail','.sms-card'], ['#confirmarRevisarSms','#confirmarRevisarSms']]); await page.click('#cancelarRevisarSms'); await page.click('#bottomMenu [data-section=inicio]');
       await page.click('#bottomMenu [data-section=clientes]'); await check('clientes');
       await page.click('#btnMostrarComisiones'); await check('comisiones');
       await page.click('#btnMostrarAgregarCliente'); await check('nuevo cliente');
@@ -77,9 +94,9 @@ const {chromium} = require('playwright-core');
       await page.click('#menuHamburguesa'); await page.click('.profile-config summary'); await page.click('#btnMonedas'); await check('monedas'); await page.click('#cerrarMonedas');
       await page.click('#menuHamburguesa');
       if (!await page.locator('.profile-config').evaluate(el=>el.open)) await page.click('.profile-config summary');
-      await page.click('#btnDarkMode'); await page.click('#bottomMenu [data-section=inicio]'); await check('modo oscuro');
+      await page.click('#btnDarkMode'); await page.click('#bottomMenu [data-section=inicio]'); await check('modo oscuro'); await contrast('oscuro', [['.home-heading h1','body'], ['.home-heading p','body'], ['#textoAvisoSms','#avisoSmsInicio'], ['.home-activity-header h2','.home-activity'], ['.bottom-menu button.active','.bottom-menu']]);
       await page.click('#bottomMenu [data-section=clientes]'); await check('clientes en oscuro');
-      await page.click('#abrirAcciones'); await page.click('#accionRecibir'); await check('SMS en oscuro');
+      await page.click('#abrirAcciones'); await page.click('#accionRecibir'); await check('SMS en oscuro'); await contrast('SMS oscuro', [['.sms-status','.sms-status'], ['.sms-detail','.sms-card']]);
       assert.deepEqual(errors, [], `errores JS: ${errors.join('; ')}`);
       await context.close();
       const authContext=await browser.newContext({viewport:{width,height}, isMobile:mobile, hasTouch:mobile});

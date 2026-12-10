@@ -4,11 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes, viewport-fit=cover">
     <meta name="description" content="Gestor de Pagos - Administración de clientes, comisiones y transferencias con sincronización en la nube">
-    <meta name="theme-color" content="#007a53">
+    <meta name="theme-color" content="#586638">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <title>Gestor de Pagos</title>
-    <link rel="manifest" href="manifest.json?v=4">
+    <link rel="manifest" href="manifest.json?v=5">
     <link rel="apple-touch-icon" href="icon-apple-180.png">
     <link rel="icon" href="icon-app-192.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1714,6 +1714,57 @@
         button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, [role=button]:focus-visible { outline:3px solid #2888db; outline-offset:3px; }
         @media (max-width:360px) { .sms-head { flex-wrap:wrap; } .resumen-diario-grid > div { padding:8px 5px; } }
         @media (prefers-reduced-motion:reduce) { .section.visible, .modal { animation:none; } }
+
+        /* Arena, oliva y dorado: superficies cálidas y estados distinguibles. */
+        :root {
+            --bg-body:#f4f1e8; --bg-header:#f8f5ed; --bg-card:#fffdf8;
+            --bg-card-alt:#f7f4ea; --bg-input:#f0ede1;
+            --text-primary:#282e20; --text-secondary:#545c48; --text-muted:#636a58;
+            --border-color:#e4e1d2; --primary:#506031; --primary-light:#a5b67c; --primary-dark:#394923;
+            --gradient:linear-gradient(135deg,#303b23,#586638 70%,#697747);
+            --btn-primary-bg:#586638; --btn-primary-text:#fff; --btn-secondary-bg:#eaeedc; --btn-secondary-text:#394923;
+            --btn-hover:#eeefdf; --badge-bg:#eaeedc; --badge-text:#394923;
+            --menu-bg:#fffdf8; --bg-glass:rgba(248,245,237,.96);
+            --wallet-ink:#384723; --wallet-line:#e4e1d2; --wallet-mint:#e8eedb;
+            --wallet-blue:#e6eef6; --wallet-amber:#f8eccd; --wallet-amber-text:#6c4b13;
+            --recibo-bg:#e5eedb; --recibo-text:#345329; --transfer-bg:#e4eef6; --transfer-text:#244e70;
+            --saldo-negativo:#a72e27; --ui-accent:#e7d49d; --ui-ink:#303b23;
+            --shadow:0 7px 24px rgba(65,60,39,.08);
+        }
+        body.dark-mode {
+            --bg-body:#171b15; --bg-header:#1c2119; --bg-card:#252b20; --bg-card-alt:#303629;
+            --bg-input:#343b2d; --text-primary:#f5f2e7; --text-secondary:#dddccf; --text-muted:#c0c3af;
+            --border-color:#49503e; --primary:#c4d6a3; --primary-light:#dae5c3; --primary-dark:#9caf7c;
+            --gradient:linear-gradient(135deg,#303b23,#586638 70%,#697747);
+            --btn-primary-bg:#586638; --btn-primary-text:#fff; --btn-secondary-bg:#394331; --btn-secondary-text:#f0f1e4;
+            --btn-hover:#394331; --badge-bg:#394331; --badge-text:#e2ebd2;
+            --menu-bg:#252b20; --bg-glass:rgba(28,33,25,.96);
+            --wallet-ink:#e0eaca; --wallet-line:#49503e; --wallet-mint:#3a4931;
+            --wallet-blue:#263f4d; --wallet-amber:#51432a; --wallet-amber-text:#ffe4aa;
+            --recibo-bg:#354b30; --recibo-text:#d0edc0; --transfer-bg:#263f55; --transfer-text:#c7dff5;
+            --saldo-negativo:#ffb7ac;
+        }
+        body { background:radial-gradient(700px 380px at 50% 0,#e7dfc9,transparent 70%),var(--bg-body); }
+        body.dark-mode { background:radial-gradient(700px 380px at 50% 0,#373e2b,transparent 70%),var(--bg-body); }
+        #authScreen { background:radial-gradient(600px 440px at 50% 0,rgba(168,148,90,.16),transparent 70%),var(--bg-body); }
+        .balance-hero { background:linear-gradient(125deg,#303b23 0%,#4b5c31 65%,#657443 100%); box-shadow:0 20px 40px -20px rgba(53,61,37,.55); }
+        .balance-hero::before { border-color:rgba(231,212,157,.28); box-shadow:0 0 0 34px rgba(231,212,157,.05),0 0 0 68px rgba(231,212,157,.04); }
+        .balance-caption { color:#f3eedb; }
+        .btn-primary { background:var(--btn-primary-bg); color:var(--btn-primary-text); box-shadow:0 9px 20px -10px rgba(66,80,39,.5); }
+        .logo-chip { background:#303b23; color:#f0dfab !important; }
+        #profileInitial, .nav-plus, .home-client-icon, .sheet-icon { background:#e7d49d; color:#303b23; }
+        .bottom-menu .nav-action.active .nav-plus { background:#d6bf7e; }
+        .bottom-menu button.active { color:var(--primary); }
+        body.dark-mode .bottom-menu button.active { color:var(--primary); }
+        .bottom-menu button.active .icon { background:rgba(137,151,99,.2); }
+        .quick-icon { background:#e9eedc; color:#394923; border-color:rgba(57,73,35,.1); }
+        body.dark-mode .quick-icon { background:#3a4931; color:#e0eaca; }
+        #quickRecibir .quick-icon { color:#345329; }
+        body.dark-mode #quickRecibir .quick-icon { color:#d0edc0; }
+        .card > h3::before, .card-header h3::before { background:#899b63; }
+        body.dark-mode .header-title .usuario-badge, body.dark-mode .header-info .clientes-count .num,
+        body.dark-mode .btn-comisiones:hover { background:#586638; color:#fff; }
+        .rates-options input { accent-color:#586638; }
     </style>
 </head>
 <body>
@@ -4633,7 +4684,7 @@
             type: 'doughnut',
             data: {
                 labels: ['Comisiones', 'Ingresos', 'Gastos'],
-                datasets: [{ data: [comisiones, ingresos, gastos], backgroundColor: ['#007a53', '#60b988', '#e9728b'], borderWidth: 0 }]
+                datasets: [{ data: [comisiones, ingresos, gastos], backgroundColor: ['#586638', '#a2b477', '#cf7268'], borderWidth: 0 }]
             },
             options: {
                 responsive: true,
