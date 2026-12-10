@@ -1678,6 +1678,42 @@
         }
 
         @media (prefers-reduced-motion:reduce) { .rates-track { animation:none !important; } }
+
+        /* Cartera: superficies legibles, estados explícitos y controles táctiles. */
+        :root { --wallet-ink:#11362a; --wallet-line:#dce9e1; --wallet-mint:#e7f6ec; --wallet-blue:#e8f1ff; --wallet-amber:#fff3d6; --wallet-amber-text:#73500a; --recibo-bg:#e2f5e8; --recibo-text:#155d38; --transfer-bg:#e5f0ff; --transfer-text:#1c4e89; --saldo-negativo:#b42318; }
+        body.dark-mode { --wallet-ink:#e3f4e8; --wallet-line:#3a5043; --wallet-mint:#294637; --wallet-blue:#223d53; --wallet-amber:#493c21; --wallet-amber-text:#ffe1a1; --text-muted:#b4c6ba; --primary:#8fddaf; --btn-primary-bg:#08704e; --btn-primary-text:#fff; --btn-secondary-text:#e5f1e8; --recibo-bg:#204932; --recibo-text:#c1f3d0; --transfer-bg:#203b56; --transfer-text:#c5dcff; --saldo-negativo:#ffb1ac; }
+        .home-heading { margin-bottom:16px; }
+        .balance-hero { background:linear-gradient(125deg,#08281d 0%,#07543b 65%,#197550 100%); min-height:210px; }
+        .balance-caption { color:#e3f4e8; }
+        .balance-amount, .sms-amount, .cliente-card .saldo { font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+        .quick-actions { position:relative; z-index:1; }
+        #quickRecibir .quick-icon { background:var(--wallet-mint); color:#17603d; }
+        #quickTransferir .quick-icon { background:var(--wallet-blue); color:#245b98; }
+        body.dark-mode #quickRecibir .quick-icon { color:#b4f2c6; }
+        body.dark-mode #quickTransferir .quick-icon { color:#c7ddff; }
+        #avisoSmsInicio { background:var(--wallet-amber); color:var(--wallet-amber-text); border-color:transparent; }
+        #avisoSmsInicio button { background:var(--bg-card); color:var(--text-primary); }
+        .resumen-diario-grid > div { background:var(--bg-card-alt); padding:10px; border-radius:12px; min-width:0; }
+        #listaClientesResumen .cliente-card { background:var(--bg-card); border:1px solid var(--wallet-line); border-radius:19px; padding:14px; box-shadow:var(--shadow); }
+        #listaClientesResumen .cliente-cabecera { align-items:flex-start; }
+        .cliente-identidad { display:flex; gap:10px; min-width:0; align-items:center; }
+        .cliente-inicial { flex:none; width:42px; height:42px; display:grid; place-items:center; border-radius:14px; background:var(--wallet-mint); color:var(--wallet-ink); font-weight:800; font-size:.82rem; }
+        #listaClientesResumen .cliente-card .saldo { text-align:right; max-width:42%; overflow-wrap:anywhere; }
+        #listaClientesResumen .cliente-card .acciones { border-top:1px solid var(--border-color); padding-top:10px; }
+        #listaClientesResumen .cliente-card .acciones button { min-height:40px; }
+        .sms-card { margin:10px 0; padding:15px; border:1px solid var(--wallet-line); border-radius:18px; background:var(--bg-card-alt); overflow-wrap:anywhere; }
+        .sms-head { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+        .sms-kind { color:var(--text-secondary); font-size:.72rem; font-weight:700; }
+        .sms-amount { display:block; font-size:1.16rem; font-weight:800; color:var(--text-primary); margin:5px 0; }
+        .sms-status { flex:none; background:var(--wallet-amber); color:var(--wallet-amber-text); border-radius:999px; padding:6px 9px; font-weight:700; font-size:.65rem; }
+        .sms-detail { margin:8px 0 12px; color:var(--text-secondary); font-size:.78rem; line-height:1.55; }
+        .sms-card select { width:100%; margin:0 0 9px; }
+        .sms-card button { width:100%; }
+        .modal-review-badge { display:inline-block; background:var(--wallet-amber); color:var(--wallet-amber-text); border-radius:999px; padding:6px 10px; font-size:.7rem; font-weight:700; margin-bottom:10px; }
+        .modal-review-details { overflow-wrap:anywhere; }
+        button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, [role=button]:focus-visible { outline:3px solid #2888db; outline-offset:3px; }
+        @media (max-width:360px) { .sms-head { flex-wrap:wrap; } .resumen-diario-grid > div { padding:8px 5px; } }
+        @media (prefers-reduced-motion:reduce) { .section.visible, .modal { animation:none; } }
     </style>
 </head>
 <body>
@@ -1885,6 +1921,12 @@
         <div class="modal-actions"><button type="button" class="btn-modal-cancel" id="cerrarFicha">Cerrar</button><button type="button" class="btn-modal-save" id="fichaHistorial">Ver historial</button></div>
         <div class="modal-actions"><button type="button" class="btn-modal-cancel" id="fichaRecibir">Recibir</button><button type="button" class="btn-modal-save" id="fichaTransferir">Transferir</button></div>
     </div></div>
+    <div class="modal-overlay" id="modalRevisarSms" role="dialog" aria-modal="true" aria-labelledby="tituloRevisarSms" aria-describedby="detalleRevisarSms"><div class="modal">
+        <span class="modal-review-badge">Revisión necesaria</span><h3 id="tituloRevisarSms">Confirmar asignación</h3>
+        <p id="detalleRevisarSms" class="preview-box modal-review-details"></p>
+        <p class="hint">Verificá la acreditación en el banco: el SMS no confirma que el dinero haya llegado.</p>
+        <div class="modal-actions"><button type="button" class="btn-modal-cancel" id="cancelarRevisarSms">Cancelar</button><button type="button" class="btn-modal-save" id="confirmarRevisarSms">Asignar y registrar</button></div>
+    </div></div>
     <div class="modal-overlay" id="modalNotaOperacion" role="dialog" aria-modal="true" aria-labelledby="tituloNotaOperacion"><div class="modal">
         <h3 id="tituloNotaOperacion">Nota de la operación</h3>
         <p class="hint">La nota se sincroniza y se incluye en el respaldo de Gestor. No modifica el SMS ni aparece en el mensaje copiado. No incluyas PIN ni claves.</p>
@@ -2009,12 +2051,6 @@
         <!-- ===== INICIO ===== -->
         <div id="section-inicio" class="section visible">
             <div class="home-heading"><div><span class="home-kicker">TODO EN UN LUGAR <span aria-hidden="true">✳</span></span><h1 id="homeGreeting">Tu día, en orden.</h1><p>Tu gestión, más simple.</p></div><span class="home-sparkle" aria-hidden="true">✳</span></div>
-            <div id="avisoSmsInicio" class="backup-reminder">
-                <span id="textoAvisoSms" role="status" aria-live="polite">Consultá los comprobantes BPA pendientes.</span>
-                <button type="button" id="irPendientesSms">Ver pendientes</button>
-            </div>
-            <div id="avisoRespaldo" class="backup-reminder" hidden><span id="textoRespaldo"></span><button type="button" id="irRespaldo">Respaldo</button></div>
-            <div class="card resumen-diario"><div class="home-activity-header"><div><span class="home-kicker">HOY</span><h2>Resumen diario</h2></div><button type="button" id="verMovimientosHoy">Ver movimientos →</button></div><div class="resumen-diario-grid"><div>Recibido bruto<strong id="hoyRecibido">$0.00</strong></div><div>Transferido<strong id="hoyTransferido">$0.00</strong></div><div>Comisiones<strong id="hoyComisiones">$0.00</strong></div></div><small>Según la fecha registrada; comisiones de recibos del día.</small></div>
             <div class="dashboard-grid"><div class="dashboard-primary">
             <div class="balance-hero">
                 <div class="balance-top"><span>Saldo de clientes</span><button type="button" title="Oculta saldos en pantalla, no importes de operaciones ni archivos exportados" id="toggleSaldoInicio" class="balance-toggle" aria-pressed="false" aria-label="Ocultar saldos en pantalla">Ocultar</button></div>
@@ -2027,6 +2063,12 @@
                 <button type="button" id="quickSaldo"><span class="quick-icon" aria-hidden="true">$</span><span>Saldo</span></button>
                 <button type="button" id="quickHistorial"><span class="quick-icon" aria-hidden="true">↻</span><span>Historial</span></button>
             </div>
+            <div id="avisoSmsInicio" class="backup-reminder">
+                <span id="textoAvisoSms" role="status" aria-live="polite">Consultá los comprobantes BPA pendientes.</span>
+                <button type="button" id="irPendientesSms">Ver pendientes</button>
+            </div>
+            <div id="avisoRespaldo" class="backup-reminder" hidden><span id="textoRespaldo"></span><button type="button" id="irRespaldo">Respaldo</button></div>
+            <div class="card resumen-diario"><div class="home-activity-header"><div><span class="home-kicker">HOY</span><h2>Resumen diario</h2></div><button type="button" id="verMovimientosHoy">Ver movimientos →</button></div><div class="resumen-diario-grid"><div>Recibido bruto<strong id="hoyRecibido">$0.00</strong></div><div>Transferido<strong id="hoyTransferido">$0.00</strong></div><div>Comisiones<strong id="hoyComisiones">$0.00</strong></div></div><small>Según la fecha registrada; comisiones de recibos del día.</small></div>
             </div><div class="dashboard-secondary">
             <div class="card home-activity">
                 <div class="home-activity-header"><div><span class="home-kicker">ACTIVIDAD</span><h2>Últimos movimientos</h2></div><button type="button" id="verHistorialInicio">Ver historial →</button></div>
@@ -3079,7 +3121,7 @@
         if (document.visibilityState === 'hidden' && pendingPush) pushCloud();
         if (document.visibilityState === 'visible' && usuarioActual) { if (preferenciasPendientes) enviarPreferencias(); else cargarPreferencias(false); if (currentSection === 'inicio') actualizarAvisoSms(); }
     });
-    window.addEventListener('pagehide', () => { reiniciarSaldoTarjeta(); cerrarVistaMensaje(); cerrarNotaOperacion(); });
+    window.addEventListener('pagehide', () => { reiniciarSaldoTarjeta(); cerrarRevisarSms(); cerrarVistaMensaje(); cerrarNotaOperacion(); });
     window.addEventListener('beforeunload', () => {
         if (usuarioActual && (pendingPush || saveTimer)) {
             saveLocal();
@@ -3150,7 +3192,7 @@
 
     async function entrarConSesion(session) {
         const user = session.user;
-        cerrarVistaMensaje(); cerrarNotaOperacion();
+        cerrarRevisarSms(); cerrarVistaMensaje(); cerrarNotaOperacion();
         reiniciarSaldoTarjeta();
         solicitudAvisoSms++; $('textoAvisoSms').textContent = 'Consultá los comprobantes BPA pendientes.';
         usuarioActual = {
@@ -3181,7 +3223,7 @@
         solicitudSms++; solicitudSeguimientoSms++; smsPendientes = []; $('listaSmsPendientes').replaceChildren(); $('estadoSmsPendientes').textContent = 'Pulsa actualizar para consultar.';
         $('referenciaSeguimientoSms').value = ''; $('resultadoSeguimientoSms').textContent = ''; $('filtroSmsFecha').value = ''; $('filtroSmsTipo').value = 'todos'; $('filtroSmsBusqueda').value = ''; $('resultadoFiltroSms').textContent = '';
         $('smsBpa').value = ''; limpiarAnalisisSmsBpa();
-        cerrarVistaMensaje(); cerrarNotaOperacion(); cerrarRespaldo(); cerrarFicha(); cerrarImportacion(); $('modalEstadoSync').classList.remove('open'); $('listaCopias').replaceChildren(); $('listaCopiasLocales').replaceChildren(); mostrandoArchivados = false;
+        cerrarRevisarSms(); cerrarVistaMensaje(); cerrarNotaOperacion(); cerrarRespaldo(); cerrarFicha(); cerrarImportacion(); $('modalEstadoSync').classList.remove('open'); $('listaCopias').replaceChildren(); $('listaCopiasLocales').replaceChildren(); mostrandoArchivados = false;
         preferenciasActuales = null; preferenciasPendientes = false; versionPreferencias++;
         clearInterval(tasasTimer); tasasTimer = null; tasasActuales = null; solicitudTasas++;
         if (realtimeChannel && sb) { sb.removeChannel(realtimeChannel); realtimeChannel = null; }
@@ -3433,7 +3475,7 @@
         const target = $('section-' + section);
         if (!target) return;
         if (currentSection === 'saldo' && section !== 'saldo') reiniciarSaldoTarjeta();
-        if (currentSection !== section) { cerrarVistaMensaje(); cerrarNotaOperacion(); }
+        if (currentSection !== section) { cerrarRevisarSms(); cerrarVistaMensaje(); cerrarNotaOperacion(); }
         currentSection = section;
         cerrarAcciones(false);
         cerrarMenuPerfil();
@@ -3669,7 +3711,7 @@
         container.innerHTML = lista.map(c => {
             const recibos = state.recibos.filter(r => r.clienteId === c.id).length;
             const transfers = state.transferencias.filter(t => t.clienteId === c.id).length;
-            return `<div class="cliente-card"><div class="cliente-cabecera"><div class="info"><div class="nombre">${esc(c.nombre)}</div><div class="comision">Comisión: ${esc(c.comision)}% · Recibos: ${recibos} · Transf: ${transfers}</div></div><span class="saldo ${c.saldo < 0 ? 'negativo' : ''}">${mostrarSaldo(c.saldo)}</span></div><div class="acciones">
+            return `<div class="cliente-card"><div class="cliente-cabecera"><div class="cliente-identidad"><span class="cliente-inicial" aria-hidden="true">${esc(String(c.nombre || '?').trim().split(/\s+/).slice(0,2).map(n => Array.from(n)[0] || '').join('').toLocaleUpperCase() || '?')}</span><div class="info"><div class="nombre">${esc(c.nombre)}</div><div class="comision">Comisión: ${esc(c.comision)}% · Recibos: ${recibos} · Transf: ${transfers}</div></div></div><span class="saldo ${c.saldo < 0 ? 'negativo' : ''}">${mostrarSaldo(c.saldo)}</span></div><div class="acciones">
               <button class="btn-editar" data-action="favorito-cliente" data-id="${esc(c.id)}" aria-pressed="${!!c.favorito}">${c.favorito ? '★ Favorito' : '☆ Favorito'}</button>
               <button class="btn-editar" data-action="ficha-cliente" data-id="${esc(c.id)}" aria-label="Ficha del cliente">Ficha</button>
               <button class="btn-editar" data-action="edit-cliente" data-id="${esc(c.id)}" aria-label="Editar cliente">Editar</button>
@@ -3807,7 +3849,7 @@
         items.forEach(item => {
             const nombre = (item.querySelector('.nombre') || {}).textContent || '';
             const visible = nombre.toLowerCase().includes(busqueda);
-            item.style.display = visible ? 'flex' : 'none';
+            item.style.display = visible ? 'block' : 'none';
             if (visible) visibles++;
         });
         let msg = container.querySelector('.empty-msg');
@@ -4142,19 +4184,39 @@
         const filtrados = smsPendientes.filter(item => (!fecha || item.fecha === fecha) && (tipo === 'todos' || (item.tipo || 'tarjeta') === tipo) && (!busqueda || [item.monto, Number(item.monto).toFixed(2), item.destino, item.referencia, item.id_monedero, item.beneficiario_enmascarado].some(v => String(v || '').toLocaleLowerCase().includes(busqueda))));
         $('resultadoFiltroSms').textContent = 'Mostrando ' + filtrados.length + ' de ' + smsPendientes.length + (smsPendientes.length === 200 ? ' comprobantes cargados (máximo 200).' : ' comprobantes cargados.');
         filtrados.forEach(item => {
-            const div = document.createElement('div'); div.className = 'card';
-            const texto = document.createElement('p');
-            texto.textContent = (item.tipo === 'monedero' ? 'Recarga de monedero · ' : 'Transferencia · ') + String(item.fecha) + (item.fecha_fuente === 'recepcion' ? ' (fecha de recepción del SMS)' : item.fecha_fuente === 'usuario' ? ' (fecha indicada)' : '') + ' · ' + Number(item.monto).toFixed(2) + ' CUP · ' + (item.beneficiario_enmascarado ? 'beneficiario ' + item.beneficiario_enmascarado : 'destino terminado en ' + String(item.destino)) + (item.referencia ? ' · Transacción: ' + item.referencia : '') + (item.id_monedero ? ' · Id Monedero: ' + item.id_monedero : '');
+            const div = document.createElement('div'); div.className = 'sms-card';
+            const head = document.createElement('div'); head.className = 'sms-head';
+            const titulo = document.createElement('div'), kind = document.createElement('div'), monto = document.createElement('strong'), badge = document.createElement('span');
+            kind.className = 'sms-kind'; kind.textContent = item.tipo === 'monedero' ? 'Recarga de monedero' : 'Transferencia';
+            monto.className = 'sms-amount'; monto.textContent = Number(item.monto).toFixed(2) + ' CUP';
+            badge.className = 'sms-status'; badge.textContent = 'Pendiente'; titulo.append(kind, monto); head.append(titulo, badge);
+            const texto = document.createElement('p'); texto.className = 'sms-detail';
+            texto.textContent = String(item.fecha) + (item.fecha_fuente === 'recepcion' ? ' (fecha de recepción del SMS)' : item.fecha_fuente === 'usuario' ? ' (fecha indicada)' : '') + ' · ' + (item.beneficiario_enmascarado ? 'beneficiario ' + item.beneficiario_enmascarado : 'destino terminado en ' + String(item.destino)) + (item.referencia ? ' · Transacción: ' + item.referencia : '') + (item.id_monedero ? ' · Id Monedero: ' + item.id_monedero : '');
             const select = document.createElement('select'); select.dataset.smsId = item.id; select.setAttribute('aria-label', 'Cliente para transferencia del ' + String(item.fecha));
             const opcion = document.createElement('option'); opcion.value = ''; opcion.textContent = 'Elegir cliente'; select.appendChild(opcion);
             state.clientes.filter(c => !c.archivado).sort((a,b) => Number(!!b.favorito) - Number(!!a.favorito)).forEach(c => { const o = document.createElement('option'); o.value = c.id; o.textContent = (c.favorito ? '★ ' : '') + c.nombre; select.appendChild(o); });
             if (seleccion.has(String(item.id))) select.value = seleccion.get(String(item.id));
             const boton = document.createElement('button'); boton.type='button'; boton.className='btn-small btn-primary'; boton.textContent='Asignar y registrar';
             boton.addEventListener('click', () => registrarSmsPendiente(item, select.value, boton));
-            div.append(texto, select, boton); cont.appendChild(div);
+            div.append(head, texto, select, boton); cont.appendChild(div);
         });
     }
-    async function registrarSmsPendiente(item, clienteId, boton) {
+    let revisionSmsPendiente = null, focoRevisionSms = null;
+    function cerrarRevisarSms() {
+        revisionSmsPendiente = null; $('detalleRevisarSms').textContent = '';
+        const abierto = $('modalRevisarSms').classList.contains('open'); $('modalRevisarSms').classList.remove('open');
+        if (abierto && focoRevisionSms && focoRevisionSms.isConnected) focoRevisionSms.focus(); focoRevisionSms = null;
+    }
+    function confirmarRevisarSms() {
+        const revision = revisionSmsPendiente;
+        if (!revision) return;
+        const actual = smsPendientes.find(x => x.id === revision.item.id);
+        if (!usuarioActual || usuarioActual.id !== revision.userId || revisionBase !== revision.revision || serializeState() !== revision.estado || !actual || JSON.stringify(actual) !== revision.itemVersion || !navigator.onLine || pendingPush || hayConflicto || pushEnCurso || saveTimer || registroSmsEnCurso) {
+            cerrarRevisarSms(); showToast('Los datos cambiaron o no están sincronizados. Actualizá y revisá el comprobante nuevamente.', 'error'); return;
+        }
+        cerrarRevisarSms(); registrarSmsPendiente(actual, revision.clienteId, revision.boton, true);
+    }
+    async function registrarSmsPendiente(item, clienteId, boton, confirmado = false) {
         if (registroSmsEnCurso) return;
         const cliente = getCliente(clienteId), monto = Number(item.monto);
         if (!cliente || cliente.archivado) { showToast('Seleccioná un cliente activo.', 'error'); return; }
@@ -4163,7 +4225,12 @@
         const posibleDuplicado = state.transferencias.some(t => Number(t.monto) === monto && fechaLocalISO(t.fecha) === item.fecha);
         if (!numeroFinancieroValido(cliente.saldo) || !Number.isFinite(Number(cliente.saldo) - monto)) { showToast('El saldo del cliente no es válido; revisalo antes de registrar.', 'error'); return; }
         const avisoSaldo = saldoInicioOculto ? 'Saldos ocultos; mostralos desde Inicio si querés revisarlos.' : 'Saldo actual: ' + formatearMoneda(Number(cliente.saldo)) + ' CUP\nSaldo después: ' + formatearMoneda(Number(cliente.saldo) - monto) + ' CUP';
-        if (!confirm((posibleDuplicado ? 'Ya existe una transferencia del mismo importe y fecha. Podría ser un duplicado.\n\n' : '') + 'Revisá antes de registrar:\nCliente: ' + cliente.nombre + '\nImporte: ' + monto.toFixed(2) + ' CUP\n' + avisoSaldo + '\nDestino terminado en: ' + item.destino + '\n\nEl saldo del cliente se reducirá. El SMS no confirma la acreditación. ¿Registrar?')) return;
+        if (!confirmado) {
+            revisionSmsPendiente = {item, itemVersion:JSON.stringify(item), clienteId, boton, userId:usuarioActual.id, revision:revisionBase, estado:serializeState()};
+            focoRevisionSms = boton;
+            $('detalleRevisarSms').textContent = (posibleDuplicado ? '⚠️ Existe una transferencia del mismo importe y fecha. Podría ser un duplicado.\n\n' : '') + 'Cliente: ' + cliente.nombre + '\nImporte: ' + monto.toFixed(2) + ' CUP\n' + avisoSaldo + '\nDestino terminado en: ' + item.destino + '\n\nEl saldo del cliente se reducirá.';
+            $('modalRevisarSms').classList.add('open'); $('cancelarRevisarSms').focus(); return;
+        }
         const userId = usuarioActual.id, original = serializeState(), rev = revisionBase, opId = generarId();
         let payload;
         try {
@@ -5876,13 +5943,16 @@
             if (this.files && this.files[0]) importarJSON(this.files[0]);
             this.value = '';
         });
-        ['modalFicha','modalEstadoSync','modalImportacion','modalNotaOperacion','modalVistaMensaje'].forEach(id => $(id).addEventListener('keydown', e => {
+        ['modalFicha','modalEstadoSync','modalImportacion','modalNotaOperacion','modalVistaMensaje','modalRevisarSms'].forEach(id => $(id).addEventListener('keydown', e => {
             if (e.key !== 'Tab') return;
             const controls = [...$(id).querySelectorAll('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), summary')].filter(el => { const detalle = el.closest('details'); return !detalle || detalle.open || el.tagName === 'SUMMARY'; });
             if (!controls.length) return;
             if (e.shiftKey && document.activeElement === controls[0]) { e.preventDefault(); controls[controls.length-1].focus(); }
             else if (!e.shiftKey && document.activeElement === controls[controls.length-1]) { e.preventDefault(); controls[0].focus(); }
         }));
+        $('cancelarRevisarSms').addEventListener('click', cerrarRevisarSms);
+        $('confirmarRevisarSms').addEventListener('click', confirmarRevisarSms);
+        $('modalRevisarSms').addEventListener('click', e => { if (e.target === $('modalRevisarSms')) cerrarRevisarSms(); });
         $('cancelarNotaOperacion').addEventListener('click', cerrarNotaOperacion);
         $('guardarNotaOperacion').addEventListener('click', guardarNotaOperacion);
         $('modalNotaOperacion').addEventListener('click', e => { if (e.target === $('modalNotaOperacion')) cerrarNotaOperacion(); });
@@ -5950,6 +6020,7 @@
         document.addEventListener('keydown', e => {
             if (e.key === 'Escape') {
                 if ($('modalInstalacion').classList.contains('open')) { cerrarInstalacion(); return; }
+                if ($('modalRevisarSms').classList.contains('open')) { cerrarRevisarSms(); return; }
                 if ($('modalVistaMensaje').classList.contains('open')) { cerrarVistaMensaje(); return; }
                 if ($('modalNotaOperacion').classList.contains('open')) { cerrarNotaOperacion(); return; }
                 if ($('modalFicha').classList.contains('open')) cerrarFicha();
