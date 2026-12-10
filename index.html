@@ -1885,6 +1885,18 @@
         <div class="modal-actions"><button type="button" class="btn-modal-cancel" id="cerrarFicha">Cerrar</button><button type="button" class="btn-modal-save" id="fichaHistorial">Ver historial</button></div>
         <div class="modal-actions"><button type="button" class="btn-modal-cancel" id="fichaRecibir">Recibir</button><button type="button" class="btn-modal-save" id="fichaTransferir">Transferir</button></div>
     </div></div>
+    <div class="modal-overlay" id="modalNotaOperacion" role="dialog" aria-modal="true" aria-labelledby="tituloNotaOperacion"><div class="modal">
+        <h3 id="tituloNotaOperacion">Nota de la operación</h3>
+        <p class="hint">La nota se sincroniza y se incluye en el respaldo de Gestor. No modifica el SMS ni aparece en el mensaje copiado. No incluyas PIN ni claves.</p>
+        <div class="form-group"><label for="notaOperacion">Nota privada</label><textarea id="notaOperacion" rows="4" maxlength="1000"></textarea></div>
+        <div class="modal-actions"><button type="button" class="btn-modal-cancel" id="cancelarNotaOperacion">Cancelar</button><button type="button" class="btn-modal-save" id="guardarNotaOperacion">Guardar nota</button></div>
+    </div></div>
+    <div class="modal-overlay" id="modalVistaMensaje" role="dialog" aria-modal="true" aria-labelledby="tituloVistaMensaje"><div class="modal">
+        <h3 id="tituloVistaMensaje">Revisar antes de copiar</h3>
+        <p class="hint">Puede contener datos bancarios privados. El SMS original no se modifica y el mensaje no confirma la acreditación.</p>
+        <div class="preview-box" id="textoVistaMensaje"></div>
+        <div class="modal-actions"><button type="button" class="btn-modal-cancel" id="cancelarVistaMensaje">Cancelar</button><button type="button" class="btn-modal-save" id="confirmarVistaMensaje">Copiar mensaje</button></div>
+    </div></div>
     <div class="modal-overlay" id="modalEstadoSync" role="dialog" aria-modal="true" aria-labelledby="tituloEstadoSync"><div class="modal">
         <h3 id="tituloEstadoSync">Estado de sincronización</h3><p id="detalleEstadoSync" class="preview-box"></p>
         <div class="modal-actions"><button type="button" class="btn-modal-cancel" id="cerrarEstadoSync">Cerrar</button><button type="button" class="btn-modal-save" id="accionEstadoSync">Ir a respaldo y datos</button></div>
@@ -2383,7 +2395,7 @@
                 <p id="estadoRespaldo" style="font-size:.78rem;color:var(--text-secondary);line-height:1.5;margin:10px 0"></p>
                 <button class="btn-small btn-primary" id="btnSyncNow" style="width:100%; margin-bottom:6px;">☁️ Sincronizar ahora</button>
                 <button class="btn-small btn-secondary" id="btnInstalarApp" type="button" style="width:100%;margin-bottom:6px">📲 Instalar Gestor</button>
-                <p class="hint">El JSON incluye clientes, saldos, operaciones, finanzas y notas de clientes; no incluye los SMS originales ni las preferencias. Confirmá que la descarga se haya guardado.</p>
+                <p class="hint">El JSON incluye clientes, saldos, operaciones, finanzas, favoritos y notas; no incluye los SMS originales ni las preferencias. Confirmá que la descarga se haya guardado.</p>
                 <button class="btn-small btn-success" id="btnExportarJSON" style="width:100%; margin-bottom:6px;">📤 Exportar JSON</button>
                 <button class="btn-small btn-secondary" type="button" id="btnVerCopiasLocales" style="width:100%; margin-bottom:6px;">📱 Revisar copias anteriores de este dispositivo</button><p class="hint">No se importan automáticamente. Pueden pertenecer a otra cuenta o estar desactualizadas; descargalas y revisalas antes de restaurar.</p><div id="listaCopiasLocales"></div>
                 <button class="btn-small btn-secondary" type="button" id="btnVerCopias" style="width:100%; margin-bottom:6px;">☁️ Ver copias automáticas</button><p class="hint">Se conservan las últimas 30 versiones sincronizadas, no cambios pendientes de subir.</p><div id="listaCopias"></div>
@@ -3067,7 +3079,7 @@
         if (document.visibilityState === 'hidden' && pendingPush) pushCloud();
         if (document.visibilityState === 'visible' && usuarioActual) { if (preferenciasPendientes) enviarPreferencias(); else cargarPreferencias(false); if (currentSection === 'inicio') actualizarAvisoSms(); }
     });
-    window.addEventListener('pagehide', reiniciarSaldoTarjeta);
+    window.addEventListener('pagehide', () => { reiniciarSaldoTarjeta(); cerrarVistaMensaje(); cerrarNotaOperacion(); });
     window.addEventListener('beforeunload', () => {
         if (usuarioActual && (pendingPush || saveTimer)) {
             saveLocal();
@@ -3138,6 +3150,7 @@
 
     async function entrarConSesion(session) {
         const user = session.user;
+        cerrarVistaMensaje(); cerrarNotaOperacion();
         reiniciarSaldoTarjeta();
         solicitudAvisoSms++; $('textoAvisoSms').textContent = 'Consultá los comprobantes BPA pendientes.';
         usuarioActual = {
@@ -3168,7 +3181,7 @@
         solicitudSms++; solicitudSeguimientoSms++; smsPendientes = []; $('listaSmsPendientes').replaceChildren(); $('estadoSmsPendientes').textContent = 'Pulsa actualizar para consultar.';
         $('referenciaSeguimientoSms').value = ''; $('resultadoSeguimientoSms').textContent = ''; $('filtroSmsFecha').value = ''; $('filtroSmsTipo').value = 'todos'; $('filtroSmsBusqueda').value = ''; $('resultadoFiltroSms').textContent = '';
         $('smsBpa').value = ''; limpiarAnalisisSmsBpa();
-        cerrarRespaldo(); cerrarFicha(); cerrarImportacion(); $('modalEstadoSync').classList.remove('open'); $('listaCopias').replaceChildren(); $('listaCopiasLocales').replaceChildren(); mostrandoArchivados = false;
+        cerrarVistaMensaje(); cerrarNotaOperacion(); cerrarRespaldo(); cerrarFicha(); cerrarImportacion(); $('modalEstadoSync').classList.remove('open'); $('listaCopias').replaceChildren(); $('listaCopiasLocales').replaceChildren(); mostrandoArchivados = false;
         preferenciasActuales = null; preferenciasPendientes = false; versionPreferencias++;
         clearInterval(tasasTimer); tasasTimer = null; tasasActuales = null; solicitudTasas++;
         if (realtimeChannel && sb) { sb.removeChannel(realtimeChannel); realtimeChannel = null; }
@@ -3420,6 +3433,7 @@
         const target = $('section-' + section);
         if (!target) return;
         if (currentSection === 'saldo' && section !== 'saldo') reiniciarSaldoTarjeta();
+        if (currentSection !== section) { cerrarVistaMensaje(); cerrarNotaOperacion(); }
         currentSection = section;
         cerrarAcciones(false);
         cerrarMenuPerfil();
@@ -3555,7 +3569,7 @@
     }
 
     function actualizarSelectores() {
-        const firma = state.clientes.map(c => c.id + '|' + c.nombre + '|' + !!c.archivado).join('¦');
+        const firma = state.clientes.map(c => c.id + '|' + c.nombre + '|' + !!c.archivado + '|' + !!c.favorito).join('¦');
         const selects = ['recibirCliente', 'transferirCliente', 'historialCliente'];
         if (firma !== selectFirma) {
             selectFirma = firma;
@@ -3564,11 +3578,11 @@
                 if (!sel) return;
                 const prev = sel.value;
                 sel.innerHTML = id === 'historialCliente' ? '<option value="todos">Todos</option>' : '';
-                const disponibles = id === 'historialCliente' ? state.clientes : state.clientes.filter(c => !c.archivado);
+                const disponibles = id === 'historialCliente' ? state.clientes : state.clientes.filter(c => !c.archivado).sort((a,b) => Number(!!b.favorito) - Number(!!a.favorito));
                 disponibles.forEach(c => {
                     const opt = document.createElement('option');
                     opt.value = c.id;
-                    opt.textContent = c.nombre;
+                    opt.textContent = (c.favorito && id !== 'historialCliente' ? '★ ' : '') + c.nombre;
                     sel.appendChild(opt);
                 });
                 if (disponibles.some(c => c.id === prev)) sel.value = prev;
@@ -3588,8 +3602,8 @@
         const texto = val(campo).trim().toLocaleLowerCase();
         const select = $(selectId), previo = select.value;
         select.innerHTML = '';
-        state.clientes.filter(c => !c.archivado && String(c.nombre).toLocaleLowerCase().includes(texto)).forEach(c => {
-            const option = document.createElement('option'); option.value = c.id; option.textContent = c.nombre; select.appendChild(option);
+        state.clientes.filter(c => !c.archivado && String(c.nombre).toLocaleLowerCase().includes(texto)).sort((a,b) => Number(!!b.favorito) - Number(!!a.favorito)).forEach(c => {
+            const option = document.createElement('option'); option.value = c.id; option.textContent = (c.favorito ? '★ ' : '') + c.nombre; select.appendChild(option);
         });
         if ([...select.options].some(o => o.value === previo)) select.value = previo;
         select.dispatchEvent(new Event('change'));
@@ -3647,7 +3661,7 @@
     let mostrandoArchivados = false, fichaClienteId = null, focoFicha = null;
     function renderResumenClientes() {
         const container = $('listaClientesResumen');
-        const lista = state.clientes.filter(c => !!c.archivado === mostrandoArchivados);
+        const lista = state.clientes.filter(c => !!c.archivado === mostrandoArchivados).sort((a,b) => Number(!!b.favorito) - Number(!!a.favorito));
         $('totalClientes').textContent = lista.length;
         $('verArchivados').textContent = mostrandoArchivados ? 'Ver clientes activos' : 'Ver archivados';
         $('verArchivados').setAttribute('aria-pressed', String(mostrandoArchivados));
@@ -3656,6 +3670,7 @@
             const recibos = state.recibos.filter(r => r.clienteId === c.id).length;
             const transfers = state.transferencias.filter(t => t.clienteId === c.id).length;
             return `<div class="cliente-card"><div class="cliente-cabecera"><div class="info"><div class="nombre">${esc(c.nombre)}</div><div class="comision">Comisión: ${esc(c.comision)}% · Recibos: ${recibos} · Transf: ${transfers}</div></div><span class="saldo ${c.saldo < 0 ? 'negativo' : ''}">${mostrarSaldo(c.saldo)}</span></div><div class="acciones">
+              <button class="btn-editar" data-action="favorito-cliente" data-id="${esc(c.id)}" aria-pressed="${!!c.favorito}">${c.favorito ? '★ Favorito' : '☆ Favorito'}</button>
               <button class="btn-editar" data-action="ficha-cliente" data-id="${esc(c.id)}" aria-label="Ficha del cliente">Ficha</button>
               <button class="btn-editar" data-action="edit-cliente" data-id="${esc(c.id)}" aria-label="Editar cliente">Editar</button>
               <button class="btn-editar" data-action="archivar-cliente" data-id="${esc(c.id)}" aria-label="${c.archivado ? 'Reactivar' : 'Archivar'} cliente">${c.archivado ? 'Reactivar' : 'Archivar'}</button>
@@ -4132,7 +4147,7 @@
             texto.textContent = (item.tipo === 'monedero' ? 'Recarga de monedero · ' : 'Transferencia · ') + String(item.fecha) + (item.fecha_fuente === 'recepcion' ? ' (fecha de recepción del SMS)' : item.fecha_fuente === 'usuario' ? ' (fecha indicada)' : '') + ' · ' + Number(item.monto).toFixed(2) + ' CUP · ' + (item.beneficiario_enmascarado ? 'beneficiario ' + item.beneficiario_enmascarado : 'destino terminado en ' + String(item.destino)) + (item.referencia ? ' · Transacción: ' + item.referencia : '') + (item.id_monedero ? ' · Id Monedero: ' + item.id_monedero : '');
             const select = document.createElement('select'); select.dataset.smsId = item.id; select.setAttribute('aria-label', 'Cliente para transferencia del ' + String(item.fecha));
             const opcion = document.createElement('option'); opcion.value = ''; opcion.textContent = 'Elegir cliente'; select.appendChild(opcion);
-            state.clientes.filter(c => !c.archivado).forEach(c => { const o = document.createElement('option'); o.value = c.id; o.textContent = c.nombre; select.appendChild(o); });
+            state.clientes.filter(c => !c.archivado).sort((a,b) => Number(!!b.favorito) - Number(!!a.favorito)).forEach(c => { const o = document.createElement('option'); o.value = c.id; o.textContent = (c.favorito ? '★ ' : '') + c.nombre; select.appendChild(o); });
             if (seleccion.has(String(item.id))) select.value = seleccion.get(String(item.id));
             const boton = document.createElement('button'); boton.type='button'; boton.className='btn-small btn-primary'; boton.textContent='Asignar y registrar';
             boton.addEventListener('click', () => registrarSmsPendiente(item, select.value, boton));
@@ -4367,12 +4382,12 @@
         let ops = [];
         state.recibos.forEach(r => ops.push({
             id: r.id, tipo: 'recibo', clienteId: r.clienteId, monto: r.monto,
-            comision: r.comision, neto: r.neto, fecha: r.fecha, saldoAntes: null, ajusteSaldo: r.ajusteSaldo,
+            comision: r.comision, neto: r.neto, fecha: r.fecha, saldoAntes: null, ajusteSaldo: r.ajusteSaldo, nota: r.nota || '',
             numeroOp: r.numeroOp, banco: null, bancoColor: null
         }));
         state.transferencias.forEach(t => ops.push({
             id: t.id, tipo: 'transferencia', clienteId: t.clienteId, monto: t.monto,
-            comision: null, neto: null, fecha: t.fecha, saldoAntes: t.saldoAntes, ajusteSaldo: t.ajusteSaldo,
+            comision: null, neto: null, fecha: t.fecha, saldoAntes: t.saldoAntes, ajusteSaldo: t.ajusteSaldo, nota: t.nota || '',
             numeroOp: t.numeroOp, banco: t.banco || null, bancoColor: t.bancoColor || null, numeroDestino: t.numeroDestino || '', referenciaBpa: t.referenciaBpa || '', idMonederoBpa: t.idMonederoBpa || ''
         }));
         if (clienteId && clienteId !== 'todos') ops = ops.filter(op => op.clienteId === clienteId);
@@ -4423,6 +4438,7 @@
                 if (op.banco) detalle += ' · Banco: <span class="badge-banco ' + esc(op.bancoColor || 'rojo') + '">' + esc(op.banco) + '</span>';
             }
             let acciones = '<button class="btn-icono" data-action="share-comprobante" data-id="' + esc(op.id) + '" data-tipo="' + op.tipo + '" title="Compartir comprobante" aria-label="Compartir comprobante">↗️</button>' + '<button class="btn-icono" data-action="pdf-comprobante" data-id="' + esc(op.id) + '" data-tipo="' + op.tipo + '" title="Descargar comprobante PDF" aria-label="Descargar comprobante PDF">📄</button>' + '<button class="btn-icono btn-editar-icono" data-action="edit-op" data-id="' + op.id + '" data-tipo="' + op.tipo + '" title="Editar" aria-label="Editar">✏️</button>';
+            acciones += '<button class="btn-icono" data-action="nota-op" data-id="' + esc(op.id) + '" data-tipo="' + op.tipo + '" title="Nota privada" aria-label="Nota privada">📝</button>';
             if (op.tipo === 'transferencia') {
                 acciones += '<button class="btn-icono btn-copiar-icono" data-action="copy-transfer" data-id="' + op.id + '" title="Copiar mensaje adaptado" aria-label="Copiar mensaje adaptado">📋</button>';
             }
@@ -4436,6 +4452,7 @@
                     </div>
                     <div class="detalle">${detalle}</div>
                     <div class="fecha">${formatearFecha(op.fecha)}</div>
+                    ${op.nota ? `<div class="hint">Nota privada: ${esc(op.nota)}</div>` : ''}
                     <div class="acciones-botones">${acciones}</div>
                 </div>`;
         });
@@ -4944,18 +4961,61 @@
         const separador = copia.endsWith('\n') ? '' : (copia.includes('\r\n') ? '\r\n' : '\n');
         return copia + separador + '(Saldo de Gestor)';
     }
+    let vistaMensaje = null, focoVistaMensaje = null, solicitudVistaMensaje = 0;
+    function cerrarVistaMensaje() {
+        solicitudVistaMensaje++; vistaMensaje = null; $('textoVistaMensaje').textContent = '';
+        const abierta = $('modalVistaMensaje').classList.contains('open'); $('modalVistaMensaje').classList.remove('open');
+        if (abierta && focoVistaMensaje && focoVistaMensaje.isConnected) focoVistaMensaje.focus(); focoVistaMensaje = null;
+    }
+    function abrirVistaMensaje(texto, id, usuario, version, clienteNombre) {
+        if (!usuarioActual || usuarioActual.id !== usuario) return;
+        focoVistaMensaje = document.activeElement;
+        vistaMensaje = {texto, id, usuario, version, clienteNombre}; $('textoVistaMensaje').textContent = texto;
+        $('modalVistaMensaje').classList.add('open'); $('cancelarVistaMensaje').focus();
+    }
+    async function confirmarVistaMensaje() {
+        const vista = vistaMensaje;
+        if (!vista || !usuarioActual || usuarioActual.id !== vista.usuario || JSON.stringify(state.transferencias.find(t => t.id === vista.id)) !== vista.version || !getCliente(JSON.parse(vista.version).clienteId) || getCliente(JSON.parse(vista.version).clienteId).nombre !== vista.clienteNombre) { cerrarVistaMensaje(); showToast('La operación cambió; revisá el mensaje nuevamente.', 'error'); return; }
+        cerrarVistaMensaje();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            try { await navigator.clipboard.writeText(vista.texto); showToast('Mensaje copiado.', 'success'); }
+            catch (_) { if (usuarioActual && usuarioActual.id === vista.usuario && JSON.stringify(state.transferencias.find(t => t.id === vista.id)) === vista.version) copiarConFallback(vista.texto); }
+        } else copiarConFallback(vista.texto);
+    }
+    let notaOperacionPendiente = null, focoNotaOperacion = null;
+    function cerrarNotaOperacion() {
+        notaOperacionPendiente = null; $('notaOperacion').value = '';
+        const abierta = $('modalNotaOperacion').classList.contains('open'); $('modalNotaOperacion').classList.remove('open');
+        if (abierta && focoNotaOperacion && focoNotaOperacion.isConnected) focoNotaOperacion.focus(); focoNotaOperacion = null;
+    }
+    function abrirNotaOperacion(id, tipo, foco) {
+        const op = (tipo === 'recibo' ? state.recibos : tipo === 'transferencia' ? state.transferencias : []).find(x => x.id === id);
+        if (!op || !usuarioActual) return;
+        notaOperacionPendiente = {id, tipo, usuario:usuarioActual.id, version:JSON.stringify(op)}; focoNotaOperacion = foco;
+        $('notaOperacion').value = typeof op.nota === 'string' ? op.nota : ''; $('modalNotaOperacion').classList.add('open'); $('notaOperacion').focus();
+    }
+    function guardarNotaOperacion() {
+        const nota = notaOperacionPendiente;
+        if (!nota || !usuarioActual || usuarioActual.id !== nota.usuario) return;
+        const op = (nota.tipo === 'recibo' ? state.recibos : state.transferencias).find(x => x.id === nota.id);
+        if (!op || JSON.stringify(op) !== nota.version) { showToast('La operación cambió. Copiá tu nota y volvé a abrirla antes de guardar.', 'error'); return; }
+        const texto = $('notaOperacion').value.trim();
+        if (texto) op.nota = texto; else delete op.nota;
+        persist(); cerrarNotaOperacion(); refresh(); showToast('Nota guardada; pendiente de sincronización.', 'info');
+    }
     async function copiarMensajeTransferencia(id) {
+        cerrarVistaMensaje(); const solicitud = ++solicitudVistaMensaje;
         const t = state.transferencias.find(x => x.id === id);
         if (!t) { showToast('Transferencia no encontrada.', 'error'); return; }
         const cliente = getCliente(t.clienteId);
         if (!cliente) { showToast('Cliente no encontrado.', 'error'); return; }
-        const sesionId = usuarioActual && usuarioActual.id;
+        const sesionId = usuarioActual && usuarioActual.id, version = JSON.stringify(t);
         let ref = t.referenciaBpa || null, monedero = t.idMonederoBpa || null;
         // El original permanece en la bandeja aislada por cuenta, no en el snapshot ni en copias locales.
         if (t.smsBpaId && sb && sesionId) {
             try {
                 const {data,error} = await sb.from('gestor_sms_bpa').select('texto_original,referencia,id_monedero,monto').eq('id',t.smsBpaId).eq('user_id',sesionId).maybeSingle();
-                if (!usuarioActual || usuarioActual.id !== sesionId) return;
+                if (!usuarioActual || usuarioActual.id !== sesionId || solicitud !== solicitudVistaMensaje) return;
                 if (error || !data) { showToast('No se pudo consultar el SMS original. Revisá la conexión.', 'error'); return; }
                 if (typeof data.texto_original === 'string' && data.texto_original.length) {
                     const actual = state.transferencias.find(x => x.id === id);
@@ -4964,17 +5024,15 @@
                     let adaptado;
                     try { adaptado = adaptarSaldoSms(data.texto_original, actual); }
                     catch (e) { showToast(e.message, 'error'); return; }
-                    if (navigator.clipboard && navigator.clipboard.writeText) {
-                        try { await navigator.clipboard.writeText(adaptado); showToast('Mensaje copiado con saldo de Gestor.', 'success'); }
-                        catch (_) { copiarConFallback(adaptado); }
-                    } else copiarConFallback(adaptado);
+                    if (JSON.stringify(actual) !== version) { showToast('La operación cambió. Volvé a intentar.', 'error'); return; }
+                    abrirVistaMensaje(adaptado, id, sesionId, version, cliente.nombre);
                     return;
                 }
                 if (!confirm('No se guardó el SMS original. Para el formato BPA, importalo en la app y sincronizá. ¿Querés copiar un resumen interno en su lugar?')) return;
                 ref = data.referencia || ref; monedero = data.id_monedero || monedero;
             } catch (_) { showToast('No se pudo consultar el SMS original. Revisá la conexión.', 'error'); return; }
         }
-        if (!usuarioActual || usuarioActual.id !== sesionId) return;
+        if (!usuarioActual || usuarioActual.id !== sesionId || solicitud !== solicitudVistaMensaje) return;
         // Nunca reconstruir un SMS bancario ni inventar ordenante, saldo o referencias.
         let saldoResumen;
         try { saldoResumen = saldoClienteEnCopia(t); } catch (e) { showToast(e.message, 'error'); return; }
@@ -4993,8 +5051,8 @@
         }
         lineas.push('Los datos de Gestor pueden haber sido editados. Verificá la operación y acreditación en el banco.');
         const resumen = lineas.join('\n');
-        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(resumen).then(() => showToast('Resumen copiado', 'success')).catch(() => copiarConFallback(resumen));
-        else copiarConFallback(resumen);
+        if (JSON.stringify(state.transferencias.find(x => x.id === id)) !== version) { showToast('La operación cambió. Volvé a intentar.', 'error'); return; }
+        abrirVistaMensaje(resumen, id, sesionId, version, cliente.nombre);
     }
 
     function copiarConFallback(texto) {
@@ -5005,7 +5063,7 @@
         document.body.appendChild(textarea);
         textarea.select();
         try {
-            document.execCommand('copy');
+            if (!document.execCommand('copy')) throw new Error('No se pudo copiar');
             showToast('✅ Mensaje copiado al portapapeles', 'success');
         } catch (err) {
             showToast('❌ Error al copiar. Copia manualmente.', 'error');
@@ -5818,13 +5876,19 @@
             if (this.files && this.files[0]) importarJSON(this.files[0]);
             this.value = '';
         });
-        ['modalFicha','modalEstadoSync','modalImportacion'].forEach(id => $(id).addEventListener('keydown', e => {
+        ['modalFicha','modalEstadoSync','modalImportacion','modalNotaOperacion','modalVistaMensaje'].forEach(id => $(id).addEventListener('keydown', e => {
             if (e.key !== 'Tab') return;
             const controls = [...$(id).querySelectorAll('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), summary')].filter(el => { const detalle = el.closest('details'); return !detalle || detalle.open || el.tagName === 'SUMMARY'; });
             if (!controls.length) return;
             if (e.shiftKey && document.activeElement === controls[0]) { e.preventDefault(); controls[controls.length-1].focus(); }
             else if (!e.shiftKey && document.activeElement === controls[controls.length-1]) { e.preventDefault(); controls[0].focus(); }
         }));
+        $('cancelarNotaOperacion').addEventListener('click', cerrarNotaOperacion);
+        $('guardarNotaOperacion').addEventListener('click', guardarNotaOperacion);
+        $('modalNotaOperacion').addEventListener('click', e => { if (e.target === $('modalNotaOperacion')) cerrarNotaOperacion(); });
+        $('cancelarVistaMensaje').addEventListener('click', cerrarVistaMensaje);
+        $('confirmarVistaMensaje').addEventListener('click', confirmarVistaMensaje);
+        $('modalVistaMensaje').addEventListener('click', e => { if (e.target === $('modalVistaMensaje')) cerrarVistaMensaje(); });
         $('cancelarImportacion').addEventListener('click', cerrarImportacion);
         $('confirmarImportacion').addEventListener('click', confirmarImportacion);
         $('modalImportacion').addEventListener('click', e => { if (e.target === $('modalImportacion')) cerrarImportacion(); });
@@ -5855,11 +5919,13 @@
             const id = el.dataset.id;
             const tipo = el.dataset.tipo;
             switch (action) {
+                case 'favorito-cliente': { const c = getCliente(id); if (c) { c.favorito = !c.favorito; persist(); refresh(); } break; }
                 case 'ficha-cliente': abrirFicha(id); break;
                 case 'archivar-cliente': archivarCliente(id); break;
                 case 'edit-cliente': abrirModalCliente(id); break;
                 case 'del-cliente': eliminarCliente(id); break;
                 case 'save-comision': guardarComision(id); break;
+                case 'nota-op': abrirNotaOperacion(id, tipo, el); break;
                 case 'edit-op': abrirModalEdicion(id, tipo); break;
                 case 'del-recibo': eliminarRecibo(id); break;
                 case 'del-transfer': eliminarTransferencia(id); break;
@@ -5884,6 +5950,8 @@
         document.addEventListener('keydown', e => {
             if (e.key === 'Escape') {
                 if ($('modalInstalacion').classList.contains('open')) { cerrarInstalacion(); return; }
+                if ($('modalVistaMensaje').classList.contains('open')) { cerrarVistaMensaje(); return; }
+                if ($('modalNotaOperacion').classList.contains('open')) { cerrarNotaOperacion(); return; }
                 if ($('modalFicha').classList.contains('open')) cerrarFicha();
                 $('modalEstadoSync').classList.remove('open');
                 if ($('modalImportacion').classList.contains('open')) cerrarImportacion();

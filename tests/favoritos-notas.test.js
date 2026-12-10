@@ -1,0 +1,23 @@
+const fs=require('node:fs'),assert=require('node:assert/strict'),{JSDOM}=require('jsdom');
+const html=fs.readFileSync('index.html','utf8').replace(/<script src="https:\/\/[^\"]+"><\/script>/g,'');
+const dom=new JSDOM(html,{url:'https://example.com/',runScripts:'outside-only',pretendToBeVisual:true}),w=dom.window,d=w.document;
+w.console={log(){},warn(){},error(){}};w.confirm=()=>true;w.HTMLCanvasElement.prototype.getContext=()=>({});w.Chart=class{destroy(){}};w.XLSX={};
+const uid='favoritos-test',session={user:{id:uid,email:'test@example.invalid',user_metadata:{username:'Test'}}};
+const payload={clientes:[{id:'a',nombre:'Ana',saldo:100,comision:0},{id:'b',nombre:'Beto',saldo:50,comision:0}],recibos:[{id:'r',clienteId:'a',monto:100,neto:100,comision:0,fecha:1700000000000,numeroOp:1}],transferencias:[{id:'t',clienteId:'a',monto:10,saldoAntes:110,fecha:1700000000001,numeroOp:2}],finanzas:[]};
+let lastPayload,rt;
+w.supabase={createClient:()=>({auth:{onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),getSession:async()=>({data:{session}})},from:table=>{const q={select:()=>q,eq:()=>q,order:()=>q,limit:async()=>({data:[],error:null}),maybeSingle:async()=>({data:table==='gestor_preferencias'?null:{payload:structuredClone(payload),revision:1},error:null}),upsert:async()=>({error:null}),insert:async()=>({error:null}),then:resolve=>resolve({count:0,error:null})};return q},rpc:async(name,args)=>{if(name==='guardar_gestor_snapshot')lastPayload=args.p_payload;return {data:{ok:true,revision:2},error:null}},functions:{invoke:async()=>({data:{rates:[]},error:null})},channel:()=>({on(e,f,cb){rt=cb;return this},subscribe(){return this}}),removeChannel(){}})};
+w.eval([...d.querySelectorAll('script:not([src])')].pop().textContent);
+const tick=()=>new Promise(r=>setTimeout(r,70)), el=id=>d.getElementById(id), click=(sel)=>{const e=d.querySelector(sel);assert(e,sel);e.click()};
+(async()=>{
+ await tick();click('#bottomMenu [data-section=clientes]');click('[data-action=favorito-cliente][data-id=b]');
+ assert.equal(d.querySelector('#listaClientesResumen [data-action=ficha-cliente]').dataset.id,'b');assert.equal(d.querySelector('[data-action=favorito-cliente][data-id=b]').getAttribute('aria-pressed'),'true');
+ const cache=()=>JSON.parse(w.localStorage.getItem('gestor_cloud_kpppgkamkglfmjshpnwv_'+uid));assert.equal(cache().clientes.find(c=>c.id==='b').favorito,true);assert.equal(cache().clientes.find(c=>c.id==='a').saldo,100);
+ assert.equal(el('recibirCliente').value,'a');assert.equal(el('recibirCliente').options[0].value,'b');
+ click('#bottomMenu [data-section=historial]');click('[data-action=nota-op][data-id=t]');el('notaOperacion').value='Nota <privada>';click('#guardarNotaOperacion');
+ assert.match(el('listaHistorial').textContent,/Nota <privada>/);assert(!el('listaHistorial').innerHTML.includes('<privada>'));let saved=cache();assert.equal(saved.transferencias[0].nota,'Nota <privada>');assert.equal(saved.transferencias[0].monto,10);assert.equal(saved.transferencias[0].saldoAntes,110);assert.equal(saved.clientes[0].saldo,100);
+ click('[data-action=nota-op][data-id=r]');el('notaOperacion').value='descartada';click('#cancelarNotaOperacion');assert.equal(cache().recibos[0].nota,undefined);assert.equal(el('notaOperacion').value,'');
+ click('[data-action=nota-op][data-id=t]');el('notaOperacion').value='nueva';click('#cancelarNotaOperacion');assert.equal(cache().transferencias[0].nota,'Nota <privada>');
+ await new Promise(r=>setTimeout(r,1200));assert.equal(lastPayload.transferencias[0].nota,'Nota <privada>');assert.equal(lastPayload.clientes[1].favorito,true);
+ const nuevo=structuredClone(lastPayload);click('[data-action=nota-op][data-id=t]');el('notaOperacion').value='no sobrescribir';nuevo.transferencias[0].monto=15;rt({new:{payload:nuevo,revision:3}});click('#guardarNotaOperacion');assert.match(el('toast').textContent,/cambió/);assert.equal(el('notaOperacion').value,'no sobrescribir');click('#cancelarNotaOperacion');
+ console.log('OK: favoritos y notas preservan operaciones, escape HTML y cambios simultáneos');dom.window.close();
+})().catch(e=>{console.error(e);dom.window.close();process.exitCode=1});
