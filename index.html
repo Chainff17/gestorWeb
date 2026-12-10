@@ -2080,6 +2080,12 @@
                 <p class="hint">Comprobantes recibidos en tu cuenta. El SMS no verifica la acreditación. Revisá cada movimiento y elegí el cliente antes de afectar su saldo.</p>
                 <button type="button" id="cargarSmsPendientes" class="btn-small btn-secondary">Actualizar pendientes</button>
                 <p id="estadoSmsPendientes" class="hint" role="status">Pulsa actualizar para consultar.</p>
+                <div class="campos-dobles">
+                    <div class="form-group"><label for="filtroSmsFecha">Fecha del comprobante</label><input type="date" id="filtroSmsFecha"></div>
+                    <div class="form-group"><label for="filtroSmsTipo">Tipo</label><select id="filtroSmsTipo"><option value="todos">Todos</option><option value="tarjeta">Tarjeta</option><option value="monedero">Monedero</option></select></div>
+                </div>
+                <div class="form-group"><label for="filtroSmsBusqueda">Buscar por importe, destino o referencia</label><input type="search" id="filtroSmsBusqueda" autocomplete="off" placeholder="Importe, últimos dígitos o referencia"></div>
+                <p id="resultadoFiltroSms" class="hint" role="status"></p>
                 <div id="listaSmsPendientes"></div>
                 <details style="margin-top:14px">
                     <summary style="min-height:44px;padding:10px 0;cursor:pointer">🔎 Consultar estado por número de transacción</summary>
@@ -2213,9 +2219,10 @@
                 <h3>💳 Calculadora de diferencia</h3>
                 <p class="hint">Escribí el saldo que ves en tu tarjeta para compararlo con los clientes. Es temporal: no se guarda, no se sincroniza y no consulta el banco.</p>
                 <div class="form-group"><label for="nuevoSaldoTarjeta">Saldo de tu tarjeta (CUP)</label><input id="nuevoSaldoTarjeta" type="text" inputmode="decimal" autocomplete="off" placeholder="Ej.: 1500.00" maxlength="14"></div>
+                <div class="form-group"><label for="otroSaldoTarjeta">Otra tarjeta o cuenta (CUP, opcional)</label><input id="otroSaldoTarjeta" type="text" inputmode="decimal" autocomplete="off" placeholder="Ej.: 500.00" maxlength="14"></div>
                 <div id="resultadoSaldoTarjeta" class="preview-box" role="status" aria-live="polite"></div>
                 <button type="button" id="limpiarSaldoTarjeta" class="btn-small btn-secondary">Limpiar calculadora</button>
-                <p class="hint">Diferencia = saldo de la tarjeta − total de clientes activos y archivados, incluidos saldos negativos. No modifica saldos ni operaciones. Se borra lo escrito al salir de Saldos.</p>
+                <p class="hint">Diferencia = suma de los importes introducidos − total de clientes activos y archivados, incluidos saldos negativos. No modifica saldos ni operaciones. Se borra lo escrito al salir de Saldos.</p>
             </div>
             <div class="card">
                 <h3 style="margin-bottom:10px;">Saldo por Cliente</h3>
@@ -2254,13 +2261,14 @@
                         </select>
                     </div>
                 </div>
-                <div class="form-group"><label for="historialBusqueda">Buscar cliente, monto o destino</label><input type="search" id="historialBusqueda" placeholder="Nombre, monto, banco o número de destino" autocomplete="off"></div>
+                <div class="form-group"><label for="historialBusqueda">Buscar cliente, monto, destino o referencia</label><input type="search" id="historialBusqueda" placeholder="Nombre, monto, destino o transacción" autocomplete="off"></div>
                 <div class="acciones-fila">
                     <button class="btn-small btn-secondary" id="btnInvertirOrden">⬆️ Invertir</button>
                     <button class="btn-small btn-success" id="btnExportarExcelHistorial" style="background:#1d6f42; color:white;">📊 Excel</button>
                     <button class="btn-small btn-danger" id="btnExportarPDFHistorial" style="background:#b22234; color:white;">📄 PDF</button>
                     <button class="btn-small btn-secondary" id="btnExportarCSVHistorial" style="background:#2d6a4f; color:white;">📋 CSV</button>
                 </div>
+                <p id="resumenHistorialFiltrado" class="hint" role="status"></p>
                 <div id="listaHistorial"></div>
                 <div id="historialMas"></div>
             </div>
@@ -2375,6 +2383,7 @@
                 <p id="estadoRespaldo" style="font-size:.78rem;color:var(--text-secondary);line-height:1.5;margin:10px 0"></p>
                 <button class="btn-small btn-primary" id="btnSyncNow" style="width:100%; margin-bottom:6px;">☁️ Sincronizar ahora</button>
                 <button class="btn-small btn-secondary" id="btnInstalarApp" type="button" style="width:100%;margin-bottom:6px">📲 Instalar Gestor</button>
+                <p class="hint">El JSON incluye clientes, saldos, operaciones, finanzas y notas de clientes; no incluye los SMS originales ni las preferencias. Confirmá que la descarga se haya guardado.</p>
                 <button class="btn-small btn-success" id="btnExportarJSON" style="width:100%; margin-bottom:6px;">📤 Exportar JSON</button>
                 <button class="btn-small btn-secondary" type="button" id="btnVerCopiasLocales" style="width:100%; margin-bottom:6px;">📱 Revisar copias anteriores de este dispositivo</button><p class="hint">No se importan automáticamente. Pueden pertenecer a otra cuenta o estar desactualizadas; descargalas y revisalas antes de restaurar.</p><div id="listaCopiasLocales"></div>
                 <button class="btn-small btn-secondary" type="button" id="btnVerCopias" style="width:100%; margin-bottom:6px;">☁️ Ver copias automáticas</button><p class="hint">Se conservan las últimas 30 versiones sincronizadas, no cambios pendientes de subir.</p><div id="listaCopias"></div>
@@ -3157,7 +3166,7 @@
         reiniciarSaldoTarjeta();
         solicitudAvisoSms++; $('textoAvisoSms').textContent = 'Consultá los comprobantes BPA pendientes.';
         solicitudSms++; solicitudSeguimientoSms++; smsPendientes = []; $('listaSmsPendientes').replaceChildren(); $('estadoSmsPendientes').textContent = 'Pulsa actualizar para consultar.';
-        $('referenciaSeguimientoSms').value = ''; $('resultadoSeguimientoSms').textContent = '';
+        $('referenciaSeguimientoSms').value = ''; $('resultadoSeguimientoSms').textContent = ''; $('filtroSmsFecha').value = ''; $('filtroSmsTipo').value = 'todos'; $('filtroSmsBusqueda').value = ''; $('resultadoFiltroSms').textContent = '';
         $('smsBpa').value = ''; limpiarAnalisisSmsBpa();
         cerrarRespaldo(); cerrarFicha(); cerrarImportacion(); $('modalEstadoSync').classList.remove('open'); $('listaCopias').replaceChildren(); $('listaCopiasLocales').replaceChildren(); mostrandoArchivados = false;
         preferenciasActuales = null; preferenciasPendientes = false; versionPreferencias++;
@@ -4110,15 +4119,21 @@
         }
     }
     function renderSmsPendientes() {
-        const cont = $('listaSmsPendientes'); cont.replaceChildren();
+        const cont = $('listaSmsPendientes');
+        const seleccion = new Map([...cont.querySelectorAll('select[data-sms-id]')].map(el => [el.dataset.smsId, el.value]));
+        cont.replaceChildren();
         $('estadoSmsPendientes').textContent = smsPendientes.length ? 'Pendientes: ' + smsPendientes.length + (smsPendientes.length === 200 ? ' (mostrando los primeros 200)' : '') : 'No hay comprobantes pendientes.';
-        smsPendientes.forEach(item => {
+        const fecha = val('filtroSmsFecha'), tipo = val('filtroSmsTipo'), busqueda = val('filtroSmsBusqueda').trim().toLocaleLowerCase().replace(',', '.');
+        const filtrados = smsPendientes.filter(item => (!fecha || item.fecha === fecha) && (tipo === 'todos' || (item.tipo || 'tarjeta') === tipo) && (!busqueda || [item.monto, Number(item.monto).toFixed(2), item.destino, item.referencia, item.id_monedero, item.beneficiario_enmascarado].some(v => String(v || '').toLocaleLowerCase().includes(busqueda))));
+        $('resultadoFiltroSms').textContent = 'Mostrando ' + filtrados.length + ' de ' + smsPendientes.length + (smsPendientes.length === 200 ? ' comprobantes cargados (máximo 200).' : ' comprobantes cargados.');
+        filtrados.forEach(item => {
             const div = document.createElement('div'); div.className = 'card';
             const texto = document.createElement('p');
             texto.textContent = (item.tipo === 'monedero' ? 'Recarga de monedero · ' : 'Transferencia · ') + String(item.fecha) + (item.fecha_fuente === 'recepcion' ? ' (fecha de recepción del SMS)' : item.fecha_fuente === 'usuario' ? ' (fecha indicada)' : '') + ' · ' + Number(item.monto).toFixed(2) + ' CUP · ' + (item.beneficiario_enmascarado ? 'beneficiario ' + item.beneficiario_enmascarado : 'destino terminado en ' + String(item.destino)) + (item.referencia ? ' · Transacción: ' + item.referencia : '') + (item.id_monedero ? ' · Id Monedero: ' + item.id_monedero : '');
-            const select = document.createElement('select'); select.setAttribute('aria-label', 'Cliente para transferencia del ' + String(item.fecha));
+            const select = document.createElement('select'); select.dataset.smsId = item.id; select.setAttribute('aria-label', 'Cliente para transferencia del ' + String(item.fecha));
             const opcion = document.createElement('option'); opcion.value = ''; opcion.textContent = 'Elegir cliente'; select.appendChild(opcion);
             state.clientes.filter(c => !c.archivado).forEach(c => { const o = document.createElement('option'); o.value = c.id; o.textContent = c.nombre; select.appendChild(o); });
+            if (seleccion.has(String(item.id))) select.value = seleccion.get(String(item.id));
             const boton = document.createElement('button'); boton.type='button'; boton.className='btn-small btn-primary'; boton.textContent='Asignar y registrar';
             boton.addEventListener('click', () => registrarSmsPendiente(item, select.value, boton));
             div.append(texto, select, boton); cont.appendChild(div);
@@ -4131,7 +4146,9 @@
         if (!Number.isFinite(monto) || monto <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(item.fecha) || !/^\d{4}$/.test(item.destino) || (item.tipo === 'monedero' && (!/^(?:53)?\d{8}$/.test(item.destino_completo || '') || !/^[A-Za-z0-9-]{1,80}$/.test(item.id_monedero || '')))) { showToast('Comprobante inválido; revisá en el banco.', 'error'); return; }
         if (!navigator.onLine || !revisionConocida || pendingPush || hayConflicto || pushEnCurso || saveTimer) { showToast('Primero sincronizá tus datos para asignar este comprobante.', 'error'); return; }
         const posibleDuplicado = state.transferencias.some(t => Number(t.monto) === monto && fechaLocalISO(t.fecha) === item.fecha);
-        if (!confirm((posibleDuplicado ? 'Ya existe una transferencia del mismo importe y fecha. Podría ser un duplicado.\n\n' : '') + 'Asignar ' + monto.toFixed(2) + ' CUP a ' + cliente.nombre + '? El saldo del cliente se reducirá. El SMS no confirma la acreditación.')) return;
+        if (!numeroFinancieroValido(cliente.saldo) || !Number.isFinite(Number(cliente.saldo) - monto)) { showToast('El saldo del cliente no es válido; revisalo antes de registrar.', 'error'); return; }
+        const avisoSaldo = saldoInicioOculto ? 'Saldos ocultos; mostralos desde Inicio si querés revisarlos.' : 'Saldo actual: ' + formatearMoneda(Number(cliente.saldo)) + ' CUP\nSaldo después: ' + formatearMoneda(Number(cliente.saldo) - monto) + ' CUP';
+        if (!confirm((posibleDuplicado ? 'Ya existe una transferencia del mismo importe y fecha. Podría ser un duplicado.\n\n' : '') + 'Revisá antes de registrar:\nCliente: ' + cliente.nombre + '\nImporte: ' + monto.toFixed(2) + ' CUP\n' + avisoSaldo + '\nDestino terminado en: ' + item.destino + '\n\nEl saldo del cliente se reducirá. El SMS no confirma la acreditación. ¿Registrar?')) return;
         const userId = usuarioActual.id, original = serializeState(), rev = revisionBase, opId = generarId();
         let payload;
         try {
@@ -4260,7 +4277,7 @@
        ============================================================ */
     // Calculadora efímera: el importe solo existe en el campo de la pantalla.
     function reiniciarSaldoTarjeta() {
-        $('nuevoSaldoTarjeta').value = '';
+        $('nuevoSaldoTarjeta').value = ''; $('otroSaldoTarjeta').value = '';
         renderComparacionTarjeta();
     }
     function totalClientesComparable() {
@@ -4272,18 +4289,20 @@
         return Number.isFinite(total) && Math.abs(total) <= 9000000000000 ? Number(total.toFixed(2)) : null;
     }
     function renderComparacionTarjeta() {
-        const input = $('nuevoSaldoTarjeta'), out = $('resultadoSaldoTarjeta');
-        if (saldoInicioOculto) input.value = '';
-        input.disabled = saldoInicioOculto;
-        $('limpiarSaldoTarjeta').disabled = saldoInicioOculto || !input.value;
+        const input = $('nuevoSaldoTarjeta'), otro = $('otroSaldoTarjeta'), out = $('resultadoSaldoTarjeta');
+        if (saldoInicioOculto) { input.value = ''; otro.value = ''; }
+        input.disabled = otro.disabled = saldoInicioOculto;
+        $('limpiarSaldoTarjeta').disabled = saldoInicioOculto || (!input.value && !otro.value);
         if (saldoInicioOculto) { out.textContent = 'Saldos ocultos. Mostralos desde Inicio para usar la calculadora.'; return; }
         const texto = input.value.trim();
         if (!texto) { out.textContent = 'Ingresá el saldo de la tarjeta para ver la diferencia.'; return; }
         if (!/^-?\d{1,10}(?:[.,]\d{1,2})?$/.test(texto) || Math.abs(Number(texto.replace(',', '.'))) > 9999999999.99) { out.textContent = 'Ingresá un importe válido con hasta dos decimales, por ejemplo 1500.00.'; return; }
+        const segundo = otro.value.trim();
+        if (segundo && (!/^-?\d{1,10}(?:[.,]\d{1,2})?$/.test(segundo) || Math.abs(Number(segundo.replace(',', '.'))) > 9999999999.99)) { out.textContent = 'Ingresá un segundo importe válido con hasta dos decimales.'; return; }
         const total = totalClientesComparable();
         if (total === null) { out.textContent = 'No se puede calcular: revisá los saldos de los clientes.'; return; }
-        const diferencia = Math.round((Number(texto.replace(',', '.')) - total) * 100) / 100;
-        out.textContent = 'Total de clientes: ' + formatearMoneda(total) + ' CUP\nDiferencia (tarjeta − clientes): ' + formatearMoneda(diferencia === 0 ? 0 : diferencia) + ' CUP' + (diferencia > 0 ? ' · La tarjeta supera el total.' : diferencia < 0 ? ' · La tarjeta está por debajo del total.' : ' · Los importes coinciden.') + (modoSyncActual === 'saved' ? '' : '\nLos datos de clientes de este dispositivo pueden no estar sincronizados.');
+        const diferencia = Math.round((Number(texto.replace(',', '.')) + (segundo ? Number(segundo.replace(',', '.')) : 0) - total) * 100) / 100;
+        out.textContent = (segundo ? 'Suma introducida: ' + formatearMoneda(Number(texto.replace(',', '.')) + Number(segundo.replace(',', '.'))) + ' CUP\n' : '') + 'Total de clientes: ' + formatearMoneda(total) + ' CUP\nDiferencia (tarjeta − clientes): ' + formatearMoneda(diferencia === 0 ? 0 : diferencia) + ' CUP' + (diferencia > 0 ? ' · Los importes introducidos superan el total.' : diferencia < 0 ? ' · Los importes introducidos están por debajo del total.' : ' · Los importes coinciden.') + (modoSyncActual === 'saved' ? '' : '\nLos datos de clientes de este dispositivo pueden no estar sincronizados.');
     }
 
     function renderSaldo() {
@@ -4354,7 +4373,7 @@
         state.transferencias.forEach(t => ops.push({
             id: t.id, tipo: 'transferencia', clienteId: t.clienteId, monto: t.monto,
             comision: null, neto: null, fecha: t.fecha, saldoAntes: t.saldoAntes, ajusteSaldo: t.ajusteSaldo,
-            numeroOp: t.numeroOp, banco: t.banco || null, bancoColor: t.bancoColor || null, numeroDestino: t.numeroDestino || ''
+            numeroOp: t.numeroOp, banco: t.banco || null, bancoColor: t.bancoColor || null, numeroDestino: t.numeroDestino || '', referenciaBpa: t.referenciaBpa || '', idMonederoBpa: t.idMonederoBpa || ''
         }));
         if (clienteId && clienteId !== 'todos') ops = ops.filter(op => op.clienteId === clienteId);
         if (fechaStr) ops = ops.filter(op => op.fecha >= new Date(fechaStr + 'T00:00:00').getTime());
@@ -4363,7 +4382,7 @@
         const busqueda = val('historialBusqueda').trim().toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
         if (busqueda) ops = ops.filter(op => {
             const cliente = getCliente(op.clienteId);
-            const campos = [cliente ? cliente.nombre : '', String(op.monto), Number(op.monto).toFixed(2), op.banco || '', op.numeroDestino || '', String(op.numeroOp || '')];
+            const campos = [cliente ? cliente.nombre : '', String(op.monto), Number(op.monto).toFixed(2), op.banco || '', op.numeroDestino || '', op.referenciaBpa || '', op.idMonederoBpa || '', String(op.numeroOp || '')];
             return campos.some(c => {
                 const texto = String(c).toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
                 const compacta = busqueda.replace(/[\s-]/g, '');
@@ -4376,6 +4395,9 @@
 
     function renderHistorial() {
         const ops = obtenerDatosHistorialFiltrados();
+        const recibidos = ops.filter(op => op.tipo === 'recibo').reduce((n, op) => n + (Number(op.monto) || 0), 0);
+        const transferidos = ops.filter(op => op.tipo === 'transferencia').reduce((n, op) => n + (Number(op.monto) || 0), 0);
+        $('resumenHistorialFiltrado').textContent = ops.length + (ops.length === 1 ? ' movimiento filtrado · Recibido bruto: ' : ' movimientos filtrados · Recibido bruto: ') + mostrarSaldo(recibidos) + ' · Transferido: ' + mostrarSaldo(transferidos) + '. Los archivos exportados usan estos filtros.';
         const container = $('listaHistorial');
         const mas = $('historialMas');
         if (!container) return;
@@ -5662,8 +5684,9 @@
         $('btnRegistrarRecibo').addEventListener('click', registrarRecibo);
         $('btnRegistrarTransferencia').addEventListener('click', registrarTransferencia);
         $('irPendientesSms').addEventListener('click', () => cambiarSeccion('operaciones', true));
-        $('nuevoSaldoTarjeta').addEventListener('input', renderComparacionTarjeta);
+        ['nuevoSaldoTarjeta','otroSaldoTarjeta'].forEach(id => $(id).addEventListener('input', renderComparacionTarjeta));
         $('limpiarSaldoTarjeta').addEventListener('click', reiniciarSaldoTarjeta);
+        ['filtroSmsFecha','filtroSmsTipo','filtroSmsBusqueda'].forEach(id => $(id).addEventListener(id === 'filtroSmsBusqueda' ? 'input' : 'change', renderSmsPendientes));
         $('cargarSmsPendientes').addEventListener('click', cargarSmsPendientes);
         $('buscarSeguimientoSms').addEventListener('click', consultarSeguimientoSms);
         $('referenciaSeguimientoSms').addEventListener('input', () => { solicitudSeguimientoSms++; $('resultadoSeguimientoSms').textContent = ''; });
