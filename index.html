@@ -4,11 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes, viewport-fit=cover">
     <meta name="description" content="Gestor de Pagos - Administración de clientes, comisiones y transferencias con sincronización en la nube">
-    <meta name="theme-color" content="#235a91">
+    <meta name="theme-color" content="#ffffff">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <title>Gestor de Pagos</title>
-    <link rel="manifest" href="manifest.json?v=6">
+    <link rel="manifest" href="manifest.json?v=7">
     <link rel="apple-touch-icon" href="icon-apple-180.png">
     <link rel="icon" href="icon-app-192.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1717,8 +1717,8 @@
 
         /* Azul elegante: marino, azul claro y superficies blancas. */
         :root {
-            --bg-body:#f1f5fa; --bg-header:#f8fbff; --bg-card:#ffffff;
-            --bg-card-alt:#f4f7fb; --bg-input:#edf3f9;
+            --bg-body:#fafafa; --bg-header:#ffffff; --bg-card:#ffffff;
+            --bg-card-alt:#f8f9fa; --bg-input:#f6f7f9;
             --text-primary:#172b42; --text-secondary:#465a70; --text-muted:#596c80;
             --border-color:#dce6f0; --primary:#235a91; --primary-light:#90bce7; --primary-dark:#173f6b;
             --gradient:linear-gradient(135deg,#142e4d,#1f4d7c 70%,#326b9f);
@@ -1726,7 +1726,7 @@
             --btn-hover:#eaf2fa; --badge-bg:#e5eef8; --badge-text:#204e7c;
             --success:#176744; --btn-success-bg:#176744; --online-color:#176744;
             --danger:#ad302d; --btn-danger-bg:#ad302d; --offline-color:#ad302d;
-            --menu-bg:#fff; --bg-glass:rgba(248,251,255,.96);
+            --menu-bg:#fff; --bg-glass:rgba(255,255,255,.97);
             --wallet-ink:#1e4b74; --wallet-line:#dce6f0; --wallet-mint:#e2f3ea;
             --wallet-blue:#e4effb; --wallet-amber:#fff1d2; --wallet-amber-text:#704b0c;
             --recibo-bg:#e2f3ea; --recibo-text:#175c3d; --transfer-bg:#e4effb; --transfer-text:#204f7e;
@@ -1748,13 +1748,21 @@
             --recibo-bg:#294c3f; --recibo-text:#c2f0d0; --transfer-bg:#294763; --transfer-text:#d2e8ff;
             --saldo-negativo:#ffb5ac;
         }
-        body { background:radial-gradient(700px 380px at 50% 0,#dceafa,transparent 70%),var(--bg-body); }
+        body { background:var(--bg-body); }
         body.dark-mode { background:radial-gradient(700px 380px at 50% 0,#203b5b,transparent 70%),var(--bg-body); }
-        #authScreen { background:radial-gradient(600px 440px at 50% 0,rgba(105,160,218,.17),transparent 70%),var(--bg-body); }
+        #authScreen { background:var(--bg-body); }
         .balance-hero { background:linear-gradient(125deg,#142e4d 0%,#1d4875 65%,#2c6090 100%); box-shadow:0 20px 40px -20px rgba(23,55,92,.55); }
         .balance-hero::before { border-color:rgba(183,216,247,.3); box-shadow:0 0 0 34px rgba(183,216,247,.05),0 0 0 68px rgba(183,216,247,.04); }
         .balance-orbit { border-color:rgba(183,216,247,.65); }
         .balance-caption { color:#e5f2ff; }
+        /* El modo claro también aclara la tarjeta de saldo, no solo el fondo. */
+        body:not(.dark-mode) .balance-hero { background:#fff; color:var(--text-primary); border:1px solid var(--border-color); box-shadow:var(--shadow); }
+        body:not(.dark-mode) .balance-top, body:not(.dark-mode) .balance-caption { color:var(--text-secondary); }
+        body:not(.dark-mode) .balance-toggle { color:#204e7c; background:#eff4f9; border-color:#d4e1ee; }
+        body:not(.dark-mode) .balance-dot { background:#5084b6; }
+        body:not(.dark-mode) .balance-hero::before { border-color:rgba(35,90,145,.10); box-shadow:0 0 0 34px rgba(35,90,145,.025),0 0 0 68px rgba(35,90,145,.02); }
+        body:not(.dark-mode) .balance-hero::after { border-color:rgba(35,90,145,.05); }
+        body:not(.dark-mode) .balance-orbit { border-color:#a9c7e1; }
         .btn-primary { background:var(--btn-primary-bg); color:var(--btn-primary-text); box-shadow:0 9px 20px -10px rgba(35,90,145,.5); }
         .logo-chip { background:#173f6b; color:#d9ecff !important; }
         #profileInitial, .nav-plus, .home-client-icon, .sheet-icon { background:#d7eafa; color:#173f6b; }
