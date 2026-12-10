@@ -779,6 +779,10 @@ function run(label, fn) {
     if (window.localStorage.getItem('gestor_cloud_kpppgkamkglfmjshpnwv_uid-test-123') !== antes) throw new Error('preferencia alteró snapshot financiero');
     prefsError=false; window.dispatchEvent(new window.Event('online')); await new Promise(r=>setTimeout(r,30));
     if (JSON.parse(window.localStorage.getItem('gestor_preferencias_kpppgkamkglfmjshpnwv_uid-test-123')).pendiente || remotePreferencias.preferencias.oscuro !== document.body.classList.contains('dark-mode')) throw new Error('no se sincronizó al volver');
+    const estabaOscuro = document.body.classList.contains('dark-mode');
+    document.getElementById('btnTemaInicio').click(); await new Promise(r=>setTimeout(r,30));
+    if (document.body.classList.contains('dark-mode') === estabaOscuro || remotePreferencias.preferencias.oscuro !== !estabaOscuro) throw new Error('botón de inicio no sincronizó tema');
+    if (window.localStorage.getItem('gestor_cloud_kpppgkamkglfmjshpnwv_uid-test-123') !== antes) throw new Error('botón de tema alteró snapshot financiero');
   });
 
   run('Preferencias cargan en otro dispositivo al iniciar sesión', async () => {
