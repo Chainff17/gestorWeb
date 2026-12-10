@@ -1780,6 +1780,8 @@
         .rates-options input { accent-color:#235a91; }
         .sync-status.saved { background:#e2f3ea; color:#176744; }
         body.dark-mode .sync-status.saved { background:#294c3f; color:#c2f0d0; }
+        .home-heading > div { min-width:0; overflow-wrap:anywhere; }
+        .home-theme-toggle { flex:none; min-height:44px; border:1px solid var(--border-color); border-radius:15px; padding:8px 11px; background:var(--bg-card); color:var(--primary); font-size:.7rem; font-weight:700; cursor:pointer; }
         .sms-card select { min-height:44px; padding:10px 12px; border:1px solid var(--border-color); border-radius:12px; background:var(--bg-input); color:var(--text-primary); font:inherit; font-size:1rem; }
         #listaClientesResumen .cliente-card .saldo { flex:0 0 auto; max-width:48%; }
         .sync-status.offline { background:#fbe8e6; color:#a72e27; }
@@ -2074,12 +2076,12 @@
                 <button id="btnMiCuenta">👤 Mi cuenta</button>
                 <button id="btnInstalarMenu" type="button">📲 Instalar Gestor</button>
                 <button data-section="saldo">💰 Saldo por cliente</button>
+                <button id="btnDarkMode" type="button">Tema: claro · Cambiar a oscuro</button>
                 <div class="profile-menu-divider"></div>
                 <details class="profile-config"><summary>⚙️ Configuración</summary>
                 <button id="btnSettings">📊 Comisiones</button>
                 <button id="btnMonedas" type="button">💱 Monedas del anuncio</button>
                 <p id="estadoPreferencias" role="status" style="padding:4px 16px;font-size:.68rem;color:var(--text-muted)"></p>
-                <button id="btnDarkMode">🌙 Cambiar tema</button>
                 </details>
                 <button data-section="bd">🗄️ Respaldo y datos</button>
                 <button id="btnLogout">🚪 Cerrar sesión</button>
@@ -2120,7 +2122,7 @@
 
         <!-- ===== INICIO ===== -->
         <div id="section-inicio" class="section visible">
-            <div class="home-heading"><div><span class="home-kicker">TODO EN UN LUGAR <span aria-hidden="true">✳</span></span><h1 id="homeGreeting">Tu día, en orden.</h1><p>Tu gestión, más simple.</p></div><span class="home-sparkle" aria-hidden="true">✳</span></div>
+            <div class="home-heading"><div><span class="home-kicker">TODO EN UN LUGAR <span aria-hidden="true">✳</span></span><h1 id="homeGreeting">Tu día, en orden.</h1><p>Tu gestión, más simple.</p></div><button type="button" id="btnTemaInicio" class="home-theme-toggle">Tema: claro</button></div>
             <div class="dashboard-grid"><div class="dashboard-primary">
             <div class="balance-hero">
                 <div class="balance-top"><span>Saldo de clientes</span><button type="button" title="Oculta saldos en pantalla, no importes de operaciones ni archivos exportados" id="toggleSaldoInicio" class="balance-toggle" aria-pressed="false" aria-label="Ocultar saldos en pantalla">Ocultar</button></div>
@@ -5703,7 +5705,11 @@
        ============================================================ */
     function aplicarModoOscuro(activar) {
         document.body.classList.toggle('dark-mode', activar);
-        $('btnDarkMode').textContent = activar ? '☀️ Modo claro' : '🌙 Modo oscuro';
+        $('btnDarkMode').textContent = activar ? 'Tema: oscuro · Cambiar a claro' : 'Tema: claro · Cambiar a oscuro';
+        $('btnTemaInicio').textContent = activar ? 'Tema: oscuro' : 'Tema: claro';
+        $('btnTemaInicio').setAttribute('aria-label', activar ? 'Tema actual: oscuro. Cambiar a modo claro' : 'Tema actual: claro. Cambiar a modo oscuro');
+        $('btnTemaInicio').setAttribute('aria-pressed', String(activar));
+        $('btnTemaInicio').title = activar ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro';
         localStorage.setItem('gestor_dark_mode', activar ? 'true' : 'false');
         if (currentSection === 'finanzas' && $('sub-grafico').style.display !== 'none') actualizarGrafico();
     }
@@ -5765,6 +5771,7 @@
         $('consultarTasas').addEventListener('click', async () => { $('consultarTasas').disabled = true; try { await actualizarTasas(); } finally { $('consultarTasas').disabled = false; } });
         $('pausarTasas').addEventListener('click', () => { const pausado = $('anuncioTasas').classList.toggle('paused'); $('pausarTasas').setAttribute('aria-pressed', String(pausado)); $('pausarTasas').textContent = pausado ? 'Reanudar' : 'Pausar'; });
         $('btnDarkMode').addEventListener('click', () => { toggleDarkMode(); cerrarMenuPerfil(); });
+        $('btnTemaInicio').addEventListener('click', toggleDarkMode);
         $('btnLogout').addEventListener('click', () => { cerrarMenuPerfil(); cerrarSesion(); });
         $('btnSettings').addEventListener('click', () => {
             cambiarSeccion('clientes');
