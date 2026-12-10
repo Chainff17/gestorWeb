@@ -20,5 +20,5 @@ for (const [size, purpose] of [['192x192','any'], ['512x512','any'], ['512x512',
 assert(html.includes('rel="apple-touch-icon" href="icon-apple-180.png"'));
 assert.strictEqual(pngSize('icon-apple-180.png'), '180x180');
 assert(sw.includes("'./icon-apple-180.png'"));
-assert(html.includes('href="manifest.json?v=5"') && sw.includes("'./manifest.json?v=5'"));
+assert(html.includes('href="manifest.json?v=6"') && sw.includes("'./manifest.json?v=6'"));
 console.log('✅ Íconos de instalación y caché verificados');
