@@ -313,6 +313,7 @@
             overflow: hidden;
         }
         .dropdown-menu.open { display: block; }
+        header:has(.dropdown-menu.open) { z-index: 250; }
         .dropdown-menu button {
             display: block;
             width: 100%;
@@ -1797,6 +1798,8 @@
             <h2 id="authTitle">Gestor de Pagos</h2>
             <p class="subtitle" id="authSubtitle">Inicia sesión para acceder a tus datos</p>
 
+            <p class="hint"><a href="cliente.html">Soy cliente: entrar a mi cuenta</a></p>
+
             <!-- Login -->
             <div id="loginForm">
                 <div class="form-group">
@@ -1993,6 +1996,28 @@
         <div class="modal-actions"><button type="button" class="btn-modal-cancel" id="cerrarFicha">Cerrar</button><button type="button" class="btn-modal-save" id="fichaHistorial">Ver historial</button></div>
         <div class="modal-actions"><button type="button" class="btn-modal-cancel" id="fichaRecibir">Recibir</button><button type="button" class="btn-modal-save" id="fichaTransferir">Transferir</button></div>
     </div></div>
+    <div class="modal-overlay" id="modalAccesoCliente" role="dialog" aria-modal="true" aria-labelledby="tituloAccesoCliente"><div class="modal">
+        <h3 id="tituloAccesoCliente">Acceso del cliente</h3>
+        <p id="nombreAccesoCliente" class="preview-box"></p>
+        <p class="hint">Elegí qué información de su ficha puede consultar. La cuenta no puede registrar ni modificar movimientos o enviar dinero.</p>
+        <p id="estadoAccesoCliente" class="hint" role="status" aria-live="polite">Consultando…</p>
+        <div id="formAccesoCliente" hidden>
+          <p class="hint">Verificá el correo con el cliente. Entregale la contraseña temporal en privado: deberá cambiarla al ingresar. No se le enviará correo automáticamente.</p>
+          <div class="form-group"><label for="correoAccesoCliente">Correo del cliente</label><input id="correoAccesoCliente" type="email" maxlength="254" autocomplete="off"></div>
+          <div class="form-group"><label for="claveAccesoCliente">Contraseña temporal (mínimo 12 caracteres, máximo 72 bytes UTF-8)</label><input id="claveAccesoCliente" type="password" minlength="12" maxlength="128" autocomplete="new-password"></div>
+          <div class="form-group"><label for="confirmarClaveAccesoCliente">Repetir contraseña temporal</label><input id="confirmarClaveAccesoCliente" type="password" minlength="12" maxlength="128" autocomplete="new-password"></div>
+          <button type="button" id="crearAccesoCliente" class="btn-primary">Crear cuenta de consulta</button>
+        </div>
+        <div id="accionesAccesoCliente" hidden><p class="hint">Para ingresar: https://chainff17.github.io/gestorWeb/cliente.html</p>
+          <fieldset style="border:1px solid var(--border-color); border-radius:10px; padding:12px; margin:12px 0"><legend>Permisos de consulta</legend>
+            <p class="hint">Una cuenta nueva empieza sin información habilitada. El historial completo incluye también las operaciones recientes.</p>
+            <label style="display:block; margin:8px 0"><input type="checkbox" id="permisoSaldo"> Ver saldo actual</label>
+            <label style="display:block; margin:8px 0"><input type="checkbox" id="permisoRecientes"> Ver las 3 operaciones más recientes</label>
+            <label style="display:block; margin:8px 0"><input type="checkbox" id="permisoHistorial"> Ver historial completo de recibos y transferencias</label>
+            <button type="button" id="guardarPermisosCliente" class="btn-small btn-secondary">Guardar permisos</button>
+          </fieldset><button type="button" id="revocarAccesoCliente" class="btn-small btn-secondary">Revocar acceso</button></div>
+        <div class="modal-actions"><button type="button" class="btn-modal-cancel" id="cerrarAccesoCliente">Cerrar</button></div>
+    </div></div>
     <div class="modal-overlay" id="modalRevisarSms" role="dialog" aria-modal="true" aria-labelledby="tituloRevisarSms" aria-describedby="detalleRevisarSms"><div class="modal">
         <span class="modal-review-badge">Revisión necesaria</span><h3 id="tituloRevisarSms">Confirmar asignación</h3>
         <p id="detalleRevisarSms" class="preview-box modal-review-details"></p>
@@ -2035,6 +2060,7 @@
                 <input type="text" id="cuentaNombre" placeholder="Tu nombre">
             </div>
             <button class="btn-primary" id="btnGuardarCuenta">💾 Guardar nombre</button>
+            <button class="btn-primary" id="cuentaPermisosClientes" type="button" style="margin-top:10px;background:var(--btn-secondary-bg);color:var(--btn-secondary-text);box-shadow:none;">🔐 Accesos y permisos de clientes</button>
             <hr>
             <div class="form-group">
                 <label>Nueva contraseña</label>
@@ -2074,6 +2100,7 @@
             <div class="dropdown-menu" id="dropdownMenu">
                 <div class="profile-menu-heading"><span>MI ESPACIO</span><span class="usuario-badge" id="usuarioBadge" role="button" tabindex="0" title="Mi cuenta">👤 USUARIO</span></div>
                 <button id="btnMiCuenta">👤 Mi cuenta</button>
+                <button id="menuPermisosClientes" type="button">🔐 Accesos y permisos de clientes</button>
                 <button id="btnInstalarMenu" type="button">📲 Instalar Gestor</button>
                 <button data-section="saldo">💰 Saldo por cliente</button>
                 <button id="btnDarkMode" type="button">Tema: claro · Cambiar a oscuro</button>
@@ -3264,6 +3291,7 @@
 
     async function entrarConSesion(session) {
         const user = session.user;
+        if (user.app_metadata && user.app_metadata.gestor_cliente === true) { window.location.assign('./cliente.html'); return; }
         cerrarRevisarSms(); cerrarVistaMensaje(); cerrarNotaOperacion();
         reiniciarSaldoTarjeta();
         solicitudAvisoSms++; $('textoAvisoSms').textContent = 'Consultá los comprobantes BPA pendientes.';
@@ -3295,7 +3323,7 @@
         solicitudSms++; solicitudSeguimientoSms++; smsPendientes = []; $('listaSmsPendientes').replaceChildren(); $('estadoSmsPendientes').textContent = 'Pulsa actualizar para consultar.';
         $('referenciaSeguimientoSms').value = ''; $('resultadoSeguimientoSms').textContent = ''; $('filtroSmsFecha').value = ''; $('filtroSmsTipo').value = 'todos'; $('filtroSmsBusqueda').value = ''; $('resultadoFiltroSms').textContent = '';
         $('smsBpa').value = ''; limpiarAnalisisSmsBpa();
-        cerrarRevisarSms(); cerrarVistaMensaje(); cerrarNotaOperacion(); cerrarRespaldo(); cerrarFicha(); cerrarImportacion(); $('modalEstadoSync').classList.remove('open'); $('listaCopias').replaceChildren(); $('listaCopiasLocales').replaceChildren(); mostrandoArchivados = false;
+        cerrarAccesoCliente(); cerrarRevisarSms(); cerrarVistaMensaje(); cerrarNotaOperacion(); cerrarRespaldo(); cerrarFicha(); cerrarImportacion(); $('modalEstadoSync').classList.remove('open'); $('listaCopias').replaceChildren(); $('listaCopiasLocales').replaceChildren(); mostrandoArchivados = false;
         preferenciasActuales = null; preferenciasPendientes = false; versionPreferencias++;
         clearInterval(tasasTimer); tasasTimer = null; tasasActuales = null; solicitudTasas++;
         if (realtimeChannel && sb) { sb.removeChannel(realtimeChannel); realtimeChannel = null; }
@@ -3492,6 +3520,15 @@
         $('modalCuenta').classList.remove('open');
     }
 
+    function irAPermisosClientes() {
+        if (!usuarioActual) return;
+        cerrarModalCuenta(); cerrarMenuPerfil();
+        mostrandoArchivados=false; $('buscadorCliente').value='';
+        cambiarSeccion('clientes'); cambiarPestanaClientes('lista');
+        showToast('Elegí un cliente y pulsá Acceso para gestionar sus permisos.', 'info');
+        $('buscadorCliente').focus();
+    }
+
     async function guardarCuentaPerfil() {
         const nombre = $('cuentaNombre').value.trim();
         if (nombre.length < 2) { showToast('El nombre debe tener al menos 2 caracteres.', 'error'); return; }
@@ -3547,7 +3584,7 @@
         const target = $('section-' + section);
         if (!target) return;
         if (currentSection === 'saldo' && section !== 'saldo') reiniciarSaldoTarjeta();
-        if (currentSection !== section) { cerrarRevisarSms(); cerrarVistaMensaje(); cerrarNotaOperacion(); }
+        if (currentSection !== section) { cerrarAccesoCliente(); cerrarRevisarSms(); cerrarVistaMensaje(); cerrarNotaOperacion(); }
         currentSection = section;
         cerrarAcciones(false);
         cerrarMenuPerfil();
@@ -3772,6 +3809,79 @@
         showToast('✅ Cliente "' + nombre + '" agregado con éxito.', 'success');
     }
 
+    let accesoClienteId = null, accesoFoco = null, accesoSolicitud = 0, creandoAcceso = false, guardandoPermisos = false, versionPermisosAcceso = null;
+    function cerrarAccesoCliente() {
+        accesoSolicitud++; accesoClienteId=null; versionPermisosAcceso=null; $('claveAccesoCliente').value=''; $('confirmarClaveAccesoCliente').value=''; $('correoAccesoCliente').value='';
+        const abierto=$('modalAccesoCliente').classList.contains('open'); $('modalAccesoCliente').classList.remove('open');
+        if (abierto && accesoFoco && accesoFoco.isConnected) accesoFoco.focus(); accesoFoco=null;
+    }
+    async function abrirAccesoCliente(id, foco) {
+        const c=getCliente(id); if (!c || c.archivado || !usuarioActual) return;
+        accesoClienteId=id; accesoFoco=foco; const solicitud=++accesoSolicitud, userId=usuarioActual.id;
+        $('nombreAccesoCliente').textContent='Cliente: '+c.nombre; $('estadoAccesoCliente').textContent='Consultando…';
+        $('formAccesoCliente').hidden=true; $('accionesAccesoCliente').hidden=true;
+        ['permisoSaldo','permisoRecientes','permisoHistorial'].forEach(id=>$(id).checked=false);
+        $('modalAccesoCliente').classList.add('open'); $('cerrarAccesoCliente').focus();
+        try {
+            const permiso=await sb.rpc('gestor_puede_administrar_portal');
+            if (solicitud!==accesoSolicitud || !usuarioActual || usuarioActual.id!==userId) return;
+            if (permiso.error) throw permiso.error;
+            if (permiso.data!==true) { $('estadoAccesoCliente').textContent='Esta cuenta todavía no está habilitada para crear accesos de clientes.'; return; }
+            const {data,error}=await sb.rpc('gestor_listar_accesos_cliente');
+            if (solicitud!==accesoSolicitud || !usuarioActual || usuarioActual.id!==userId) return;
+            if (error || !Array.isArray(data)) throw error || new Error('respuesta inválida');
+            const acceso=data.find(a=>a.cliente_id===id && a.estado!=='revocado') || data.find(a=>a.cliente_id===id && a.estado==='revocado');
+            if (acceso && acceso.estado==='reservado') { $('estadoAccesoCliente').textContent='Creación en curso. Esperá y volvé a consultar.'; return; }
+            if (acceso && acceso.estado==='revocado') { $('estadoAccesoCliente').textContent='Acceso revocado. Para volver a habilitar esta cuenta se necesita asistencia; no crees otra con el mismo correo.'; return; }
+            $('estadoAccesoCliente').textContent=acceso ? (acceso.estado==='pendiente' ? 'Cuenta creada: esperando que el cliente cambie su contraseña.' : 'Cuenta de consulta activa.') : 'Este cliente todavía no tiene acceso.';
+            $('formAccesoCliente').hidden=!!acceso; $('accionesAccesoCliente').hidden=!acceso;
+            if (acceso) { versionPermisosAcceso=Number.isSafeInteger(acceso.version_permisos) ? acceso.version_permisos : null; $('permisoSaldo').checked=acceso.ver_saldo===true; $('permisoRecientes').checked=acceso.ver_recientes===true; $('permisoHistorial').checked=acceso.ver_historial===true; }
+        } catch (_) { if (solicitud===accesoSolicitud) $('estadoAccesoCliente').textContent='No se pudo consultar el acceso. Comprobá la conexión.'; }
+    }
+    async function crearCuentaConsulta() {
+        if (creandoAcceso || !usuarioActual || !accesoClienteId) return;
+        const c=getCliente(accesoClienteId), email=$('correoAccesoCliente').value.trim(), password=$('claveAccesoCliente').value;
+        if (!c || c.archivado || !navigator.onLine || !revisionConocida || pendingPush || hayConflicto || pushEnCurso || saveTimer) { $('estadoAccesoCliente').textContent='Sincronizá primero una ficha activa.'; return; }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length>254 || password.length<12 || new TextEncoder().encode(password).length>72 || password!==$('confirmarClaveAccesoCliente').value) { $('estadoAccesoCliente').textContent='Revisá el correo y repetí la contraseña temporal de al menos 12 caracteres y hasta 72 bytes UTF-8.'; return; }
+        if (!confirm('¿Crear acceso de consulta para '+c.nombre+' con el correo '+email+'? Verificá que el correo pertenezca a esa persona.')) return;
+        const userId=usuarioActual.id, id=accesoClienteId, solicitud=accesoSolicitud;
+        creandoAcceso=true; $('crearAccesoCliente').disabled=true; $('estadoAccesoCliente').textContent='Creando cuenta…';
+        $('claveAccesoCliente').value=''; $('confirmarClaveAccesoCliente').value='';
+        try {
+            const {data,error}=await sb.functions.invoke('crear-cuenta-cliente',{body:{clienteId:id,email,password,revision:revisionBase}});
+            if (solicitud!==accesoSolicitud || !usuarioActual || usuarioActual.id!==userId) return;
+            if (error || !data || data.ok!==true) { $('estadoAccesoCliente').textContent='No se pudo confirmar la creación. No entregues la contraseña; consultá el estado antes de reintentar.'; return; }
+            $('estadoAccesoCliente').textContent='Cuenta creada sin permisos de consulta. Elegí y guardá los permisos; entregá la contraseña temporal en privado.';
+            $('formAccesoCliente').hidden=true; $('accionesAccesoCliente').hidden=false; versionPermisosAcceso=0;
+        } catch (_) { if (solicitud===accesoSolicitud) $('estadoAccesoCliente').textContent='No se pudo confirmar la creación. No entregues la contraseña; consultá el estado antes de reintentar.'; }
+        finally { creandoAcceso=false; $('crearAccesoCliente').disabled=false; }
+    }
+    async function guardarPermisosConsulta() {
+        if (!usuarioActual || !accesoClienteId || guardandoPermisos) return;
+        if (!Number.isSafeInteger(versionPermisosAcceso)) { $('estadoAccesoCliente').textContent='No se pudieron comprobar los permisos. Cerrá y volvé a abrir el acceso.'; return; }
+        const solicitud=accesoSolicitud, userId=usuarioActual.id, id=accesoClienteId;
+        const args={p_cliente_id:id,p_ver_saldo:$('permisoSaldo').checked,p_ver_recientes:$('permisoRecientes').checked,p_ver_historial:$('permisoHistorial').checked,p_version:versionPermisosAcceso};
+        guardandoPermisos=true; ['guardarPermisosCliente','permisoSaldo','permisoRecientes','permisoHistorial'].forEach(id=>$(id).disabled=true); $('estadoAccesoCliente').textContent='Guardando permisos…';
+        try {
+            const {data,error}=await sb.rpc('gestor_permisos_cliente',args);
+            if (solicitud!==accesoSolicitud || !usuarioActual || usuarioActual.id!==userId) return;
+            if (error || data!==true) throw error || new Error('sin cambios');
+            versionPermisosAcceso++; $('estadoAccesoCliente').textContent='Permisos guardados. El cliente verá los cambios al actualizar su cuenta.';
+        } catch (_) { if (solicitud===accesoSolicitud) $('estadoAccesoCliente').textContent='No se pudo confirmar el cambio. Cerrá y volvé a abrir el acceso para consultar los permisos guardados.'; }
+        finally { guardandoPermisos=false; ['guardarPermisosCliente','permisoSaldo','permisoRecientes','permisoHistorial'].forEach(id=>$(id).disabled=false); }
+    }
+    async function revocarCuentaConsulta() {
+        if (!usuarioActual || !accesoClienteId || !confirm('¿Revocar el acceso de consulta de este cliente?')) return;
+        const solicitud=accesoSolicitud, userId=usuarioActual.id, id=accesoClienteId;
+        $('revocarAccesoCliente').disabled=true;
+        try { const {data,error}=await sb.rpc('gestor_revocar_acceso_cliente',{p_cliente_id:id});
+            if (solicitud!==accesoSolicitud || !usuarioActual || usuarioActual.id!==userId) return;
+            if (error || !data) throw error || new Error('sin cambios');
+            $('estadoAccesoCliente').textContent='Acceso revocado. La cuenta ya no puede consultar sus datos.'; $('accionesAccesoCliente').hidden=true;
+        } catch (_) { if (solicitud===accesoSolicitud) $('estadoAccesoCliente').textContent='No se pudo confirmar la revocación. Volvé a consultar.'; }
+        finally { $('revocarAccesoCliente').disabled=false; }
+    }
+
     let mostrandoArchivados = false, fichaClienteId = null, focoFicha = null;
     function renderResumenClientes() {
         const container = $('listaClientesResumen');
@@ -3785,6 +3895,7 @@
             const transfers = state.transferencias.filter(t => t.clienteId === c.id).length;
             return `<div class="cliente-card"><div class="cliente-cabecera"><div class="cliente-identidad"><span class="cliente-inicial" aria-hidden="true">${esc(String(c.nombre || '?').trim().split(/\s+/).slice(0,2).map(n => Array.from(n)[0] || '').join('').toLocaleUpperCase() || '?')}</span><div class="info"><div class="nombre">${esc(c.nombre)}</div><div class="comision">Comisión: ${esc(c.comision)}% · Recibos: ${recibos} · Transf: ${transfers}</div></div></div><span class="saldo ${c.saldo < 0 ? 'negativo' : ''}">${mostrarSaldo(c.saldo)}</span></div><div class="acciones">
               <button class="btn-editar" data-action="favorito-cliente" data-id="${esc(c.id)}" aria-pressed="${!!c.favorito}">${c.favorito ? '★ Favorito' : '☆ Favorito'}</button>
+              ${!c.archivado ? `<button class="btn-editar" data-action="acceso-cliente" data-id="${esc(c.id)}">Acceso</button>` : ''}
               <button class="btn-editar" data-action="ficha-cliente" data-id="${esc(c.id)}" aria-label="Ficha del cliente">Ficha</button>
               <button class="btn-editar" data-action="edit-cliente" data-id="${esc(c.id)}" aria-label="Editar cliente">Editar</button>
               <button class="btn-editar" data-action="archivar-cliente" data-id="${esc(c.id)}" aria-label="${c.archivado ? 'Reactivar' : 'Archivar'} cliente">${c.archivado ? 'Reactivar' : 'Archivar'}</button>
@@ -5789,6 +5900,8 @@
             abrirModalCuenta();
         });
         $('cuentaCerrar').addEventListener('click', cerrarModalCuenta);
+        $('cuentaPermisosClientes').addEventListener('click', irAPermisosClientes);
+        $('menuPermisosClientes').addEventListener('click', irAPermisosClientes);
         $('modalCuenta').addEventListener('click', e => { if (e.target === $('modalCuenta')) cerrarModalCuenta(); });
         $('btnGuardarCuenta').addEventListener('click', guardarCuentaPerfil);
         $('btnCambiarPassword').addEventListener('click', cambiarPasswordCuenta);
@@ -6020,13 +6133,18 @@
             if (this.files && this.files[0]) importarJSON(this.files[0]);
             this.value = '';
         });
-        ['modalFicha','modalEstadoSync','modalImportacion','modalNotaOperacion','modalVistaMensaje','modalRevisarSms'].forEach(id => $(id).addEventListener('keydown', e => {
+        ['modalFicha','modalEstadoSync','modalImportacion','modalNotaOperacion','modalVistaMensaje','modalRevisarSms','modalAccesoCliente'].forEach(id => $(id).addEventListener('keydown', e => {
             if (e.key !== 'Tab') return;
-            const controls = [...$(id).querySelectorAll('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), summary')].filter(el => { const detalle = el.closest('details'); return !detalle || detalle.open || el.tagName === 'SUMMARY'; });
+            const controls = [...$(id).querySelectorAll('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), summary')].filter(el => { const detalle = el.closest('details'); return !el.closest('[hidden]') && (!detalle || detalle.open || el.tagName === 'SUMMARY'); });
             if (!controls.length) return;
             if (e.shiftKey && document.activeElement === controls[0]) { e.preventDefault(); controls[controls.length-1].focus(); }
             else if (!e.shiftKey && document.activeElement === controls[controls.length-1]) { e.preventDefault(); controls[0].focus(); }
         }));
+        $('cerrarAccesoCliente').addEventListener('click', cerrarAccesoCliente);
+        $('crearAccesoCliente').addEventListener('click', crearCuentaConsulta);
+        $('revocarAccesoCliente').addEventListener('click', revocarCuentaConsulta);
+        $('guardarPermisosCliente').addEventListener('click', guardarPermisosConsulta);
+        $('modalAccesoCliente').addEventListener('click', e => { if (e.target === $('modalAccesoCliente')) cerrarAccesoCliente(); });
         $('cancelarRevisarSms').addEventListener('click', cerrarRevisarSms);
         $('confirmarRevisarSms').addEventListener('click', confirmarRevisarSms);
         $('modalRevisarSms').addEventListener('click', e => { if (e.target === $('modalRevisarSms')) cerrarRevisarSms(); });
@@ -6068,6 +6186,7 @@
             switch (action) {
                 case 'favorito-cliente': { const c = getCliente(id); if (c) { c.favorito = !c.favorito; persist(); refresh(); } break; }
                 case 'ficha-cliente': abrirFicha(id); break;
+                case 'acceso-cliente': abrirAccesoCliente(id,el); break;
                 case 'archivar-cliente': archivarCliente(id); break;
                 case 'edit-cliente': abrirModalCliente(id); break;
                 case 'del-cliente': eliminarCliente(id); break;
@@ -6097,6 +6216,7 @@
         document.addEventListener('keydown', e => {
             if (e.key === 'Escape') {
                 if ($('modalInstalacion').classList.contains('open')) { cerrarInstalacion(); return; }
+                if ($('modalAccesoCliente').classList.contains('open')) { cerrarAccesoCliente(); return; }
                 if ($('modalRevisarSms').classList.contains('open')) { cerrarRevisarSms(); return; }
                 if ($('modalVistaMensaje').classList.contains('open')) { cerrarVistaMensaje(); return; }
                 if ($('modalNotaOperacion').classList.contains('open')) { cerrarNotaOperacion(); return; }

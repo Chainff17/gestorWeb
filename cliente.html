@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Mi cuenta · Gestor</title>
+  <link rel="icon" href="icon-app-192.png">
+  <link rel="stylesheet" href="portal-cliente.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.min.js"></script>
+  <script defer src="portal-cliente.js"></script>
+</head>
+<body>
+<header><div class="brand"><span aria-hidden="true">G</span><div><strong>Gestor</strong><small>MI CUENTA</small></div></div><button id="salir" type="button" hidden>Cerrar sesión</button></header>
+<main>
+  <section id="acceso" class="auth card" hidden>
+    <span class="eyebrow">TU ESPACIO PERSONAL</span>
+    <h1>Bienvenido a tu cuenta</h1><p>Consultá tu saldo y tus movimientos en un solo lugar.</p>
+    <form id="formAcceso">
+      <label for="correo">Correo electrónico</label><input id="correo" type="email" required autocomplete="username" maxlength="254" placeholder="tu@email.com">
+      <label for="clave">Contraseña</label><input id="clave" type="password" required autocomplete="current-password" maxlength="128">
+      <button type="submit" class="primary">Entrar a mi cuenta</button>
+    </form>
+    <p class="hint">Si es tu primera vez, usá la contraseña temporal que te entregaron. Después elegirás una nueva.</p>
+    <p class="hint">¿No tenés acceso o lo olvidaste? Contactá a quien administra tu cuenta.</p>
+    <p><a href="index.html">Volver a Gestor</a></p>
+  </section>
+  <section id="cambiarClave" class="auth card" hidden>
+    <span class="eyebrow">PRIMER INGRESO</span><h1>Protegé tu cuenta</h1>
+    <p>Cambiá la contraseña temporal antes de ver tu información. No compartas tu nueva contraseña. Debe tener al menos 12 caracteres y hasta 72 bytes UTF-8 (los caracteres especiales pueden ocupar más de un byte).</p>
+    <form id="formClave">
+      <label for="claveActual">Contraseña actual o temporal</label><input id="claveActual" type="password" required autocomplete="current-password" minlength="1" maxlength="128">
+      <label for="nuevaClave">Nueva contraseña</label><input id="nuevaClave" type="password" required autocomplete="new-password" minlength="12" maxlength="128">
+      <label for="confirmarClave">Repetí la contraseña</label><input id="confirmarClave" type="password" required autocomplete="new-password" minlength="12" maxlength="128">
+      <button type="submit" class="primary">Guardar y continuar</button>
+    </form><p class="hint">Usá al menos 12 caracteres.</p>
+  </section>
+  <section id="cuenta" hidden>
+    <div class="intro"><div><span class="eyebrow">TU CUENTA</span><h1 id="saludo">Hola</h1><p>Tu información, clara y al día.</p></div><button type="button" id="actualizar">Actualizar</button></div>
+    <p id="actualizado" class="hint"></p>
+    <div id="vistaSaldo" class="balance card" hidden><span>Tu saldo en Gestor</span><strong id="saldo">—</strong><small>Saldo registrado y sincronizado por tu gestor · CUP</small></div>
+    <div id="vistaRecientes" class="movimientos card" hidden><div class="section-head"><div><span class="eyebrow">OPERACIONES</span><h2>Movimientos recientes</h2></div></div>
+      <p class="hint">Hasta las 3 últimas operaciones registradas y sincronizadas.</p><div id="listaRecientes"></div>
+    </div>
+    <div id="vistaHistorial" class="movimientos card" hidden><div class="section-head"><div><span class="eyebrow">HISTORIAL</span><h2>Tus movimientos</h2></div></div>
+      <p class="hint">Todos tus recibos y transferencias registrados y sincronizados.</p><div id="listaMovimientos"></div>
+    </div>
+    <p id="sinPermisos" class="hint" hidden>Tu gestor todavía no habilitó información para consultar.</p>
+  </section>
+  <div id="mensaje" class="mensaje" role="status" aria-live="polite"></div>
+  <div class="reintento"><button type="button" id="reintentar" hidden>Intentar nuevamente</button></div>
+</main>
+<footer>Vista de consulta · No permite modificar movimientos</footer>
+</body>
+</html>

@@ -1,0 +1,26 @@
+/* Chromium con datos sintéticos; no conecta con Supabase ni toca datos reales. */
+const {chromium}=require('playwright-core'),http=require('node:http'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+(async()=>{
+ const root=path.join(__dirname,'..');
+ const server=http.createServer((req,res)=>{const name=req.url.split('?')[0].slice(1)||'cliente.html';if(!['cliente.html','portal-cliente.js','portal-cliente.css'].includes(name)){res.writeHead(404);return res.end();}res.writeHead(200,{'Content-Type':name.endsWith('.css')?'text/css':name.endsWith('.js')?'text/javascript':'text/html'});res.end(fs.readFileSync(path.join(root,name)));});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
+ try{
+  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
+  for(const [width,height] of [[320,568],[390,844],[568,320],[768,1024],[1440,900]]){
+   const context=await browser.newContext({viewport:{width,height},isMobile:width<600,hasTouch:width<600});await context.route('https://**/*',r=>r.abort());
+   await context.addInitScript(()=>{
+    let status='pendiente',changed=false;const user={id:'synthetic'};
+    window.supabase={createClient:()=>({functions:{invoke:async(name,args)=>{if(name!=='activar-cuenta-cliente' || args.body.actual!=='clave-temporal-123')return {error:{}};changed=true;status='activo';return {data:{ok:true},error:null};}},auth:{getSession:async()=>({data:{session:{user}},error:null}),onAuthStateChange(){},updateUser:async()=>{changed=true;return {error:null}},signOut:async()=>({error:null})},rpc:async name=>{
+     if(name==='gestor_estado_cuenta_cliente')return {data:status,error:null};
+     if(name==='gestor_activar_cuenta_cliente'){if(changed){status='activo';return {data:true,error:null};}return {data:false,error:null};}
+     if(name==='gestor_portal_cliente')return {data:{nombre:'Nombre largo de cliente de prueba',saldo:23456.78,movimientos:[{tipo:'recibo',fecha:1700000000000,monto:20000,neto:19700},{tipo:'transferencia',fecha:1700000001000,monto:2500}]},error:null};
+     return {error:{message:'unexpected'}};
+    }})};
+   });
+   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(`http://127.0.0.1:${server.address().port}/cliente.html`);await page.locator('#cambiarClave').waitFor({state:'visible'});
+   async function check(stage){const issues=await page.evaluate(()=>{const result=[];if(document.documentElement.scrollWidth>innerWidth+1)result.push('desborda pantalla');for(const e of document.querySelectorAll('button,input,.card,.mov')){const r=e.getBoundingClientRect(),s=getComputedStyle(e);if(!r.width||!r.height||s.display==='none'||s.visibility==='hidden')continue;if(r.left< -1||r.right>innerWidth+1)result.push(`${e.id||e.className}: sale de pantalla`);if(e.matches('input,button')&&(r.height<44||r.width<40))result.push(`${e.id}: toque pequeño`);if(e.matches('input')&&parseFloat(s.fontSize)<16)result.push(`${e.id}: fuente pequeña`);}return result;});assert.deepEqual(issues,[],`${width} ${stage}: ${issues}`);}
+   await check('primera clave');await page.locator('#claveActual').fill('clave-temporal-123');await page.locator('#nuevaClave').fill('clave-segura-123');await page.locator('#confirmarClave').fill('clave-segura-123');await page.click('#formClave button');await page.locator('#cuenta').waitFor({state:'visible'});await check('cuenta');assert.equal(await page.locator('.mov').count(),2);assert.match(await page.locator('#saldo').textContent(),/23\.456,78/);
+   await page.click('#salir');await page.locator('#acceso').waitFor({state:'visible'});await check('acceso');assert.deepEqual(errors,[]);await context.close();console.log(`✓ Portal ${width}x${height}: acceso, contraseña y consulta`);
+  }
+ }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
+})().catch(e=>{console.error(e);process.exitCode=1});
