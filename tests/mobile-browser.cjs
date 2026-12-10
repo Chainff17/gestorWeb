@@ -15,7 +15,7 @@ const {chromium} = require('playwright-core');
   let browser;
   try {
     browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH, args:['--no-sandbox'], headless:true});
-    for (const [width,height] of [[320,568],[360,640],[390,844],[430,932],[568,320],[1100,800]]) {
+    for (const [width,height] of [[320,568],[360,640],[390,844],[430,932],[568,320],[768,1024],[1100,800],[1440,900],[1920,1080]]) {
       const mobile = width < 600;
       const context = await browser.newContext({viewport:{width,height}, isMobile:mobile, hasTouch:mobile});
       await context.route('https://**/*', route => route.abort());
@@ -68,7 +68,8 @@ const {chromium} = require('playwright-core');
       assert.equal(await page.evaluate(() => document.body.classList.contains('dark-mode')), false, 'el modo claro debe estar activo');
       assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.home-activity')).backgroundColor), 'rgb(255, 255, 255)', 'tarjetas blancas en modo claro');
       assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.balance-hero')).backgroundColor), 'rgb(255, 255, 255)', 'saldo blanco en modo claro');
-      assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(250, 250, 250)', 'fondo casi blanco en modo claro');
+      assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(255, 255, 255)', 'fondo blanco en modo claro');
+      assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundImage), 'none', 'sin gradiente en el fondo claro');
       await contrast('claro', [['.home-heading h1','body'], ['.home-heading p','body'], ['#textoAvisoSms','#avisoSmsInicio'], ['.home-activity-header h2','.home-activity'], ['.bottom-menu button.active','.bottom-menu'], ['#syncStatus','#syncStatus'], ['.status .online-text','header'], ['.rates-head strong','.rates-bar'], ['.rates-head span','.rates-bar'], ['#consultarTasas','#consultarTasas'], ['.balance-top','.balance-hero'], ['.balance-amount','.balance-hero'], ['.balance-caption','.balance-hero'], ['.balance-toggle','.balance-toggle']]);
       await page.click('#irPendientesSms'); await check('bandeja desde inicio'); await page.locator('#listaSmsPendientes select').selectOption('a'); await page.locator('#listaSmsPendientes button').click(); await check('confirmación SMS'); await contrast('SMS claro', [['.sms-status','.sms-status'], ['.sms-detail','.sms-card'], ['.sms-card select','.sms-card select'], ['#confirmarRevisarSms','#confirmarRevisarSms']]); await page.click('#cancelarRevisarSms'); await page.click('#bottomMenu [data-section=inicio]');
       await page.click('#bottomMenu [data-section=clientes]'); await check('clientes'); await contrast('clientes claro', [['#listaClientesResumen .nombre','#listaClientesResumen .cliente-card'], ['#listaClientesResumen .comision','#listaClientesResumen .cliente-card'], ['#listaClientesResumen .saldo.negativo','#listaClientesResumen .cliente-card'], ['#listaClientesResumen .acciones button','#listaClientesResumen .acciones button']]);
@@ -98,7 +99,7 @@ const {chromium} = require('playwright-core');
       await page.click('#menuHamburguesa'); await page.click('.profile-config summary'); await page.click('#btnMonedas'); await check('monedas'); await page.click('#cerrarMonedas');
       await page.click('#menuHamburguesa');
       if (!await page.locator('.profile-config').evaluate(el=>el.open)) await page.click('.profile-config summary');
-      await page.click('#btnDarkMode'); await page.click('#bottomMenu [data-section=inicio]'); await check('modo oscuro'); await contrast('oscuro', [['.home-heading h1','body'], ['.home-heading p','body'], ['#textoAvisoSms','#avisoSmsInicio'], ['.home-activity-header h2','.home-activity'], ['.bottom-menu button.active','.bottom-menu'], ['#syncStatus','#syncStatus'], ['.status .online-text','header']]);
+      await page.click('#btnDarkMode'); await page.click('#bottomMenu [data-section=inicio]'); await page.waitForFunction(() => getComputedStyle(document.body).backgroundColor === 'rgb(17, 28, 43)' && getComputedStyle(document.querySelector('.home-heading h1')).color === 'rgb(240, 246, 255)'); await check('modo oscuro'); await contrast('oscuro', [['.home-heading h1','body'], ['.home-heading p','body'], ['#textoAvisoSms','#avisoSmsInicio'], ['.home-activity-header h2','.home-activity'], ['.bottom-menu button.active','.bottom-menu'], ['#syncStatus','#syncStatus'], ['.status .online-text','header']]);
       await page.click('#bottomMenu [data-section=clientes]'); await check('clientes en oscuro'); await contrast('clientes oscuro', [['#listaClientesResumen .nombre','#listaClientesResumen .cliente-card'], ['#listaClientesResumen .comision','#listaClientesResumen .cliente-card'], ['#listaClientesResumen .saldo.negativo','#listaClientesResumen .cliente-card'], ['#listaClientesResumen .acciones button','#listaClientesResumen .acciones button']]);
       await page.click('#abrirAcciones'); await page.click('#accionRecibir'); await check('SMS en oscuro'); await contrast('SMS oscuro', [['.sms-status','.sms-status'], ['.sms-detail','.sms-card'], ['.sms-card select','.sms-card select']]);
       await page.click('#menuHamburguesa');
