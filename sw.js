@@ -2,11 +2,14 @@
 // - Estáticos: cache-first con actualización en segundo plano
 // - Navegaciones: network-first con fallback offline
 // - Supabase (API/datos): SIEMPRE red — nunca cachear respuestas de datos
-const CACHE_NAME = 'gestor-pagos-v3.38';
+const CACHE_NAME = 'gestor-pagos-v3.39';
 
 const STATIC_ASSETS = [
   './',
   './index.html',
+  './cliente.html',
+  './portal-cliente.js',
+  './portal-cliente.css',
   './manifest.json?v=8',
   './offline.html',
   './icon-app-192.png',
@@ -61,18 +64,21 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // 2) Navegaciones: red primero, caché de la app, luego offline.html
+  // 2) Navegaciones: cada pantalla conserva su propio caché, nunca intercambiar portal y administración.
   if (request.mode === 'navigate') {
+    const path = url.pathname;
+    const entrada = path.endsWith('/cliente.html') ? './cliente.html' :
+      (path.endsWith('/') || path.endsWith('/index.html') ? './index.html' : null);
     event.respondWith(
       fetch(request)
         .then(response => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put('./index.html', copy)).catch(() => {});
+          if (entrada && response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then(cache => cache.put(entrada, copy)).catch(() => {});
+          }
           return response;
         })
-        .catch(() =>
-          caches.match('./index.html').then(r => r || caches.match('./offline.html'))
-        )
+        .catch(() => entrada ? caches.match(entrada).then(r => r || caches.match('./offline.html')) : caches.match('./offline.html'))
     );
     return;
   }
