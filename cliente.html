@@ -7,10 +7,10 @@
   <meta name="robots" content="noindex,nofollow">
   <title>Mi cuenta · Gestor</title>
   <link rel="icon" href="icon-app-192.png">
-  <link rel="stylesheet" href="portal-cliente.css">
+  <link rel="stylesheet" href="portal-cliente.css?v=3.42">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js" integrity="sha384-qovJwSBbRDPP5cEjCp8S0UP66wrvnjaa60XMOGzTNanrThcrGfXfnZkvgY8N1KT3" crossorigin="anonymous"></script>
-  <script defer src="portal-cliente.js"></script>
+  <script defer src="portal-cliente.js?v=3.42"></script>
 </head>
 <body>
 <header><div class="brand"><span aria-hidden="true">G</span><div><strong>Gestor</strong><small>MI CUENTA</small></div></div><button id="salir" type="button" hidden>Cerrar sesión</button></header>
@@ -40,11 +40,14 @@
   <section id="cuenta" hidden>
     <div class="intro"><div><span class="eyebrow">TU CUENTA</span><h1 id="saludo">Hola</h1><p>Tu información, clara y al día.</p></div><button type="button" id="actualizar">Actualizar</button></div>
     <p id="actualizado" class="hint"></p>
+    <p id="avisoSincronizacion" class="hint" role="status" hidden></p>
     <div id="vistaSaldo" class="balance card" hidden><span>Tu saldo en Gestor</span><strong id="saldo">—</strong><small>Saldo registrado y sincronizado por tu gestor · CUP</small></div>
     <section id="filtrosMovimientos" class="card filtros-movimientos" hidden aria-labelledby="tituloFiltros">
       <h2 id="tituloFiltros">Buscar movimientos</h2>
       <div class="filtros-campos"><div><label for="filtroDesde">Desde</label><input type="date" id="filtroDesde"></div><div><label for="filtroHasta">Hasta</label><input type="date" id="filtroHasta"></div><div><label for="filtroTipo">Tipo</label><select id="filtroTipo"><option value="todos">Todos</option><option value="recibo">Recibos</option><option value="transferencia">Transferencias</option></select></div></div>
+      <div><label for="filtroBuscar">Buscar por referencia, número de operación o importe</label><input id="filtroBuscar" type="search" maxlength="100" autocomplete="off" placeholder="Ej.: 123 o referencia"></div>
       <p id="estadoFiltro" class="hint" role="status" aria-live="polite"></p>
+      <p id="totalesMovimientos" class="hint" aria-live="polite"></p>
       <div class="filtros-acciones"><button type="button" id="limpiarFiltros">Limpiar filtros</button><button type="button" id="descargarEstado">Descargar estado en PDF</button></div>
       <p class="hint">Documento informativo de Gestor; no es un comprobante bancario ni confirma acreditaciones.</p>
     </section>

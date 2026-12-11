@@ -23,6 +23,7 @@ const path = require('node:path');
     await db.exec(fs.readFileSync(path.join(__dirname,'../../supabase/migrations/202612100009_portal_clientes.sql'),'utf8'));
     await db.exec(fs.readFileSync(path.join(__dirname,'../../supabase/migrations/202612100010_detalles_portal_cliente.sql'),'utf8'));
     await db.exec(fs.readFileSync(path.join(__dirname,'../../supabase/migrations/202612110011_contacto_portal_cliente.sql'),'utf8'));
+    await db.exec(fs.readFileSync(path.join(__dirname,'../../supabase/migrations/202612110012_vista_previa_portal.sql'),'utf8'));
     await db.exec(`
       INSERT INTO auth.users(id,encrypted_password,raw_app_meta_data) VALUES
        ('00000000-0000-0000-0000-000000000001','owner','{}'),
@@ -49,6 +50,8 @@ const path = require('node:path');
       SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
       SET ROLE authenticated;
       DO $$ BEGIN
+        BEGIN PERFORM public.gestor_vista_previa_cliente('a'); RAISE EXCEPTION 'client can preview'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN PERFORM public.gestor_proyeccion_portal_interna(gen_random_uuid()); RAISE EXCEPTION 'client can call internal projection'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
         BEGIN PERFORM public.gestor_contacto_para_cliente(); RAISE EXCEPTION 'pending user got contact'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
         BEGIN PERFORM public.gestor_leer_contacto_portal(); RAISE EXCEPTION 'client can read manager settings'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
         BEGIN PERFORM public.gestor_guardar_contacto_portal('5350000000',NULL,0); RAISE EXCEPTION 'client can change contact'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
@@ -93,7 +96,9 @@ const path = require('node:path');
       SET ROLE authenticated;
       DO $$ BEGIN
         BEGIN PERFORM public.gestor_permisos_cliente('a',NULL,true,true,0); RAISE EXCEPTION 'null permission accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+        IF public.gestor_vista_previa_cliente('a')->'proyeccion' ? 'saldo' THEN RAISE EXCEPTION 'preview leaked default balance'; END IF;
         IF NOT public.gestor_permisos_cliente('a',true,false,false,0) THEN RAISE EXCEPTION 'permission change failed'; END IF;
+        IF public.gestor_vista_previa_cliente('a')->'proyeccion'->>'saldo' IS DISTINCT FROM '100' THEN RAISE EXCEPTION 'preview balance missing'; END IF;
         IF public.gestor_permisos_cliente('a',true,true,true,0) THEN RAISE EXCEPTION 'stale permissions accepted'; END IF;
       END $$;
       RESET ROLE;
@@ -130,6 +135,20 @@ const path = require('node:path');
         IF (r->'movimientos'->2->>'saldoRestante')::numeric IS DISTINCT FROM 75 THEN RAISE EXCEPTION 'balance permission did not expose historical balance %',r; END IF;
       END $$;
       RESET ROLE;
+      SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false); SET ROLE authenticated;
+      DO $$ DECLARE i integer; r jsonb; BEGIN
+        BEGIN
+          FOR i IN 0..7 LOOP
+            PERFORM set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+            IF NOT public.gestor_permisos_cliente('a',(i&1)>0,(i&2)>0,(i&4)>0,4+i) THEN RAISE EXCEPTION 'permission setup'; END IF;
+            r:=public.gestor_vista_previa_cliente('a')->'proyeccion';
+            PERFORM set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
+            IF r IS DISTINCT FROM public.gestor_portal_cliente() THEN RAISE EXCEPTION 'preview differs for permission %',i; END IF;
+          END LOOP;
+          RAISE EXCEPTION 'rollback fixture' USING ERRCODE='P0999';
+        EXCEPTION WHEN SQLSTATE 'P0999' THEN NULL; END;
+      END $$;
+      RESET ROLE;
       SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
       UPDATE public.gestor_snapshots SET payload=jsonb_set(payload,'{clientes,0,saldo}','125') WHERE user_id='00000000-0000-0000-0000-000000000001';
       SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
@@ -152,6 +171,7 @@ const path = require('node:path');
       SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000003',false);
       SET ROLE authenticated;
       DO $$ BEGIN
+        BEGIN PERFORM public.gestor_vista_previa_cliente('a'); RAISE EXCEPTION 'other owner previewed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
         IF public.gestor_puede_administrar_portal() THEN RAISE EXCEPTION 'unapproved account authorized'; END IF;
         IF public.gestor_revocar_acceso_cliente('a') THEN RAISE EXCEPTION 'other owner revoked access'; END IF;
         BEGIN PERFORM public.gestor_reservar_acceso_cliente('a',0); RAISE EXCEPTION 'unapproved account can create clients'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
@@ -160,7 +180,7 @@ const path = require('node:path');
       RESET ROLE;
       SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
       SET ROLE authenticated;
-      DO $$ BEGIN IF NOT public.gestor_revocar_acceso_cliente('a') THEN RAISE EXCEPTION 'revoke failed'; END IF; IF public.gestor_permisos_cliente('a',true,true,true,4) THEN RAISE EXCEPTION 'revoked account changed'; END IF; END $$;
+      DO $$ BEGIN IF NOT public.gestor_revocar_acceso_cliente('a') THEN RAISE EXCEPTION 'revoke failed'; END IF; BEGIN PERFORM public.gestor_vista_previa_cliente('a'); RAISE EXCEPTION 'revoked preview'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; IF public.gestor_permisos_cliente('a',true,true,true,4) THEN RAISE EXCEPTION 'revoked account changed'; END IF; END $$;
       RESET ROLE;
       SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
       SET ROLE authenticated;
