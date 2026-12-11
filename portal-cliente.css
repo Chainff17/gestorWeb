@@ -6,3 +6,25 @@
 
 /* Los dos contactos permanecen visibles aunque todavía no estén configurados. */
 .contacto-inicio{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.contacto-boton{display:inline-flex;align-items:center;justify-content:center;flex:1 1 145px;min-height:48px;padding:10px 14px;border:1px solid #cadbe9;border-radius:12px;background:#eaf2f9;color:#204e7c;font-weight:700;text-decoration:none;text-align:center}.contacto-boton[aria-disabled="true"]{opacity:.55;cursor:not-allowed}.auth #estadoContactoInicio{margin:8px 0 0}
+
+/* Tema local del portal, independiente de los datos de la cuenta. */
+html{color-scheme:light}.header-acciones{display:flex;align-items:center;gap:8px}.header-acciones button{padding:9px 11px;font-size:.8rem;white-space:nowrap}
+html[data-tema="oscuro"]{color-scheme:dark}
+html[data-tema="oscuro"] body{background:#101b29;color:#eff6fc}
+html[data-tema="oscuro"] header{border-color:#3b5066}
+html[data-tema="oscuro"] .brand small{color:#bed0e2}
+html[data-tema="oscuro"] .card{background:#1c2d40;border-color:#3b5066;box-shadow:0 8px 28px rgba(0,0,0,.2)}
+html[data-tema="oscuro"] p,html[data-tema="oscuro"] .hint,html[data-tema="oscuro"] .balance span,html[data-tema="oscuro"] .balance small,html[data-tema="oscuro"] .mov-detalle small,html[data-tema="oscuro"] .mov-importe small,html[data-tema="oscuro"] .empty,html[data-tema="oscuro"] .mov-datos dt,html[data-tema="oscuro"] .mov-nota,html[data-tema="oscuro"] footer{color:#bed0e2}
+html[data-tema="oscuro"] .eyebrow,html[data-tema="oscuro"] a,html[data-tema="oscuro"] .mov-expandir summary{color:#a9d7ff}
+html[data-tema="oscuro"] input,html[data-tema="oscuro"] select,html[data-tema="oscuro"] .filtros-campos input,html[data-tema="oscuro"] .filtros-campos select{background:#102030;color:#f2f7fc;border-color:#58718a}
+html[data-tema="oscuro"] input::placeholder{color:#b1c1d1;opacity:1}
+html[data-tema="oscuro"] button,html[data-tema="oscuro"] .contacto-boton,html[data-tema="oscuro"] .contacto-acciones a{background:#294967;color:#f2f7fc;border-color:#587895}
+html[data-tema="oscuro"] .primary{background:#28639a;border-color:#4b85b7;color:#fff}
+html[data-tema="oscuro"] .contacto-boton[aria-disabled="true"]{opacity:1;background:#25394b;color:#a9bbca;border-color:#4c6172}
+html[data-tema="oscuro"] .balance{background:#233b54}
+html[data-tema="oscuro"] .mov{border-color:#42586d}
+html[data-tema="oscuro"] .mov-datos{background:#102436}
+html[data-tema="oscuro"] .recibo .mov-icon{background:#214c3c;color:#bcf1d5}
+html[data-tema="oscuro"] .transferencia .mov-icon{background:#244766;color:#c4e5ff}
+html[data-tema="oscuro"] .mensaje{color:#ffd0a8}
+html[data-tema="oscuro"] :focus-visible{outline-color:#9ed4ff}
