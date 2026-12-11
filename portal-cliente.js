@@ -100,9 +100,32 @@
     $('estadoFiltro').textContent=!filtrosValidos() ? 'La fecha desde no puede ser posterior a la fecha hasta.' :
       filtrar(disponibles).length+' movimientos mostrados'+(historial ? '.' : ' entre las últimas 3 operaciones autorizadas.')+ ' Al filtrar por fecha se excluyen movimientos sin fecha.';
   }
+  function numeroContacto(contacto) { return contacto && typeof contacto.whatsapp==='string' && /^[1-9][0-9]{7,14}$/.test(contacto.whatsapp) ? contacto.whatsapp : null; }
+  function correoContacto(contacto) { return contacto && typeof contacto.correo==='string' && contacto.correo.length<=254 && /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}$/.test(contacto.correo) ? contacto.correo : null; }
+  function actualizarEnlaceInicio(id,url) {
+    const el=$(id); el.setAttribute('aria-disabled',url?'false':'true');
+    if (url) { el.href=url; el.removeAttribute('tabindex'); } else { el.removeAttribute('href'); el.tabIndex=-1; }
+  }
+  let solicitudContactoInicio=0;
+  async function cargarContactoInicio() {
+    const solicitud=++solicitudContactoInicio;
+    actualizarEnlaceInicio('whatsappInicio',null); actualizarEnlaceInicio('correoInicio',null);
+    $('estadoContactoInicio').textContent='Cargando contactos…';
+    try {
+      if (!supabase) throw new Error('Sin servicio');
+      const {data,error}=await supabase.rpc('gestor_contacto_publico_portal');
+      if (solicitud!==solicitudContactoInicio) return;
+      if (error || !data || typeof data!=='object') throw error || new Error('Respuesta inválida');
+      const w=numeroContacto(data), c=correoContacto(data);
+      actualizarEnlaceInicio('whatsappInicio',w?'https://wa.me/'+w:null);
+      actualizarEnlaceInicio('correoInicio',c?'mailto:'+c:null);
+      $('estadoContactoInicio').textContent=w&&c ? '' : w||c ? 'El otro medio de contacto aún no está disponible.' : 'Los contactos aún no están disponibles.';
+    } catch (_) {
+      if (solicitud===solicitudContactoInicio) $('estadoContactoInicio').textContent='No se pudieron cargar los contactos. Revisá tu conexión.';
+    }
+  }
   function renderContacto(contacto) {
-    const w=contacto && typeof contacto.whatsapp==='string' && /^[1-9][0-9]{7,14}$/.test(contacto.whatsapp) ? contacto.whatsapp : null;
-    const c=contacto && typeof contacto.correo==='string' && contacto.correo.length<=254 && /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}$/.test(contacto.correo) ? contacto.correo : null;
+    const w=numeroContacto(contacto), c=correoContacto(contacto);
     $('contactoWhatsappCliente').hidden=!w; $('contactoCorreoCliente').hidden=!c; $('vistaContacto').hidden=!w&&!c;
     if (w) $('contactoWhatsappCliente').href='https://wa.me/'+w; else $('contactoWhatsappCliente').removeAttribute('href');
     if (c) $('contactoCorreoCliente').href='mailto:'+c; else $('contactoCorreoCliente').removeAttribute('href');
@@ -183,11 +206,12 @@
     finally { enCurso=false; if (recargarPendiente) { recargarPendiente=false; if (usuario) setTimeout(cargar,0); } }
   }
   async function iniciar() {
+    cargarContactoInicio();
     if (!supabase) { vista('acceso'); mensaje('No se pudo cargar el servicio. Revisá tu conexión.'); return; }
     const {data,error}=await supabase.auth.getSession(); if (error) { vista('acceso'); mensaje('No se pudo iniciar la sesión.'); return; }
     usuario=data.session && data.session.user || null; $('salir').hidden=!usuario;
     if (usuario) await cargar(); else { limpiar(); vista('acceso'); mensaje(''); }
-    supabase.auth.onAuthStateChange((_event,session)=>{ const next=session && session.user || null; if ((usuario && usuario.id) === (next && next.id)) return; generation++; usuario=next; $('salir').hidden=!usuario; if (usuario) setTimeout(cargar,0); else { limpiar(); vista('acceso'); mensaje(''); } });
+    supabase.auth.onAuthStateChange((_event,session)=>{ const next=session && session.user || null; if ((usuario && usuario.id) === (next && next.id)) return; generation++; usuario=next; $('salir').hidden=!usuario; if (usuario) setTimeout(cargar,0); else { limpiar(); vista('acceso'); mensaje(''); cargarContactoInicio(); } });
   }
   $('formAcceso').addEventListener('submit',async e=>{ e.preventDefault(); if (!supabase) { mensaje('No se pudo cargar el servicio.'); return; } const btn=e.currentTarget.querySelector('button'); btn.disabled=true; mensaje('Ingresando…'); try { const {data,error}=await supabase.auth.signInWithPassword({email:$('correo').value.trim(),password:$('clave').value}); $('clave').value=''; if (error || !data.session) { mensaje('No se pudo entrar. Revisá el correo y la contraseña.'); return; } usuario=data.session.user; $('salir').hidden=false; await cargar(); } catch { $('clave').value=''; mensaje('No se pudo entrar. Revisá tu conexión.'); } finally {btn.disabled=false;} });
   $('formClave').addEventListener('submit',async e=>{ e.preventDefault(); const btn=e.currentTarget.querySelector('button'), actual=$('claveActual').value, clave=$('nuevaClave').value; if (!actual || clave.length<12 || new TextEncoder().encode(clave).length>72 || new TextEncoder().encode(actual).length>72 || clave!==$('confirmarClave').value || clave===actual) { mensaje('La contraseña nueva debe ser diferente, coincidir en ambos campos, tener al menos 12 caracteres y no superar 72 bytes UTF-8.'); return; } btn.disabled=true; mensaje('Actualizando contraseña…'); try { const {data,error}=await supabase.functions.invoke('activar-cuenta-cliente',{body:{actual,nueva:clave}}); $('claveActual').value=''; $('nuevaClave').value=''; $('confirmarClave').value=''; if (error || !data || data.ok!==true) throw error || new Error('No se confirmó'); await cargar(); } catch { $('claveActual').value=''; $('nuevaClave').value=''; $('confirmarClave').value=''; mensaje('No se pudo confirmar el cambio. Comprobá la contraseña actual y la conexión; si cambió, usá la nueva como contraseña actual al reintentar.'); } finally {btn.disabled=false;} });
@@ -197,9 +221,9 @@
   $('descargarEstado').addEventListener('click',()=>{if (!datosActuales) return; const lista=Array.isArray(datosActuales.movimientos)?datosActuales.movimientos:datosActuales.recientes; if (Array.isArray(lista)) descargarPdf(filtrar(lista),true);});
   $('actualizar').addEventListener('click',cargar);
   $('reintentar').addEventListener('click',cargar);
-  $('salir').addEventListener('click',async()=>{ generation++; usuario=null; limpiar(); vista('acceso'); $('salir').hidden=true; $('reintentar').hidden=true; mensaje(''); try { await supabase.auth.signOut(); } catch { mensaje('No se pudo cerrar la sesión en el servidor.'); } });
-  window.addEventListener('online',()=>{if(usuario)cargar();});
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible' && usuario)cargar();});
+  $('salir').addEventListener('click',async()=>{ generation++; usuario=null; limpiar(); vista('acceso'); $('salir').hidden=true; $('reintentar').hidden=true; mensaje(''); try { await supabase.auth.signOut(); } catch { mensaje('No se pudo cerrar la sesión en el servidor.'); } finally { cargarContactoInicio(); } });
+  window.addEventListener('online',()=>{if(usuario)cargar(); else if (!esVistaPrevia) cargarContactoInicio();});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible') { if(usuario)cargar(); else if (!esVistaPrevia) cargarContactoInicio(); }});
   setInterval(()=>{if(usuario && document.visibilityState==='visible') cargar();},30000);
   if (esVistaPrevia) {
     $('actualizar').hidden=true;
