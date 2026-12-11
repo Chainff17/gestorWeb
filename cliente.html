@@ -7,10 +7,10 @@
   <meta name="robots" content="noindex,nofollow">
   <title>Mi cuenta · Gestor</title>
   <link rel="icon" href="icon-app-192.png">
-  <link rel="stylesheet" href="portal-cliente.css?v=3.42">
+  <link rel="stylesheet" href="portal-cliente.css?v=3.43">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js" integrity="sha384-qovJwSBbRDPP5cEjCp8S0UP66wrvnjaa60XMOGzTNanrThcrGfXfnZkvgY8N1KT3" crossorigin="anonymous"></script>
-  <script defer src="portal-cliente.js?v=3.42"></script>
+  <script defer src="portal-cliente.js?v=3.43"></script>
 </head>
 <body>
 <header><div class="brand"><span aria-hidden="true">G</span><div><strong>Gestor</strong><small>MI CUENTA</small></div></div><button id="salir" type="button" hidden>Cerrar sesión</button></header>
@@ -25,7 +25,11 @@
     </form>
     <p class="hint">Si es tu primera vez, usá la contraseña temporal que te entregaron. Después elegirás una nueva.</p>
     <p class="hint">¿No tenés acceso o lo olvidaste? Contactá a quien administra tu cuenta.</p>
-    <p><a href="index.html">Volver a Gestor</a></p>
+    <div class="contacto-inicio" aria-label="Contactar al gestor">
+      <a id="whatsappInicio" class="contacto-boton" aria-disabled="true" tabindex="-1" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+      <a id="correoInicio" class="contacto-boton" aria-disabled="true" tabindex="-1">Correo electrónico</a>
+    </div>
+    <p id="estadoContactoInicio" class="hint" role="status" aria-live="polite">Cargando contactos…</p>
   </section>
   <section id="cambiarClave" class="auth card" hidden>
     <span class="eyebrow">PRIMER INGRESO</span><h1>Protegé tu cuenta</h1>

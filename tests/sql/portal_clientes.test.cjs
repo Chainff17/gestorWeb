@@ -18,18 +18,25 @@ const path = require('node:path');
       CREATE TABLE public.gestor_preferencias(user_id uuid PRIMARY KEY,preferencias jsonb);
       GRANT INSERT, UPDATE ON public.gestor_preferencias TO authenticated;
       CREATE FUNCTION public.guardar_gestor_snapshot(p jsonb,r bigint) RETURNS void LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN INSERT INTO public.gestor_snapshots(user_id,payload) VALUES(auth.uid(),p) ON CONFLICT(user_id) DO UPDATE SET payload=EXCLUDED.payload; END $$;
-      GRANT USAGE ON SCHEMA public,auth TO authenticated,service_role;
+      GRANT USAGE ON SCHEMA public TO anon; GRANT USAGE ON SCHEMA public,auth TO authenticated,service_role;
     `);
     await db.exec(fs.readFileSync(path.join(__dirname,'../../supabase/migrations/202612100009_portal_clientes.sql'),'utf8'));
     await db.exec(fs.readFileSync(path.join(__dirname,'../../supabase/migrations/202612100010_detalles_portal_cliente.sql'),'utf8'));
     await db.exec(fs.readFileSync(path.join(__dirname,'../../supabase/migrations/202612110011_contacto_portal_cliente.sql'),'utf8'));
     await db.exec(fs.readFileSync(path.join(__dirname,'../../supabase/migrations/202612110012_vista_previa_portal.sql'),'utf8'));
+    await db.exec(fs.readFileSync(path.join(__dirname,'../../supabase/migrations/202612110013_contacto_publico_portal.sql'),'utf8'));
     await db.exec(`
       INSERT INTO auth.users(id,encrypted_password,raw_app_meta_data) VALUES
        ('00000000-0000-0000-0000-000000000001','owner','{}'),
        ('00000000-0000-0000-0000-000000000002','initial','{"gestor_cliente":true}'),
        ('00000000-0000-0000-0000-000000000003','other','{}');
       INSERT INTO public.gestor_administradores_portal(usuario_id) VALUES ('00000000-0000-0000-0000-000000000001');
+      SET ROLE anon;
+      DO $$ BEGIN
+        IF public.gestor_contacto_publico_portal() IS DISTINCT FROM '{"whatsapp":null,"correo":null}'::jsonb THEN RAISE EXCEPTION 'unconfigured contact not empty'; END IF;
+        BEGIN PERFORM * FROM public.gestor_contactos_portal; RAISE EXCEPTION 'anonymous table read'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      END $$;
+      RESET ROLE;
       INSERT INTO public.gestor_snapshots(user_id,payload) VALUES ('00000000-0000-0000-0000-000000000001',
        '{"clientes":[{"id":"a","nombre":"Ana","saldo":100,"nota":"SECRETO"},{"id":"b","nombre":"Beto","saldo":200}],"recibos":[{"clienteId":"a","monto":80,"comision":5,"neto":75,"fecha":1700000000000,"numeroOp":21,"nota":"PRIVADA"},{"clienteId":"a","monto":11,"fecha":1700000000002},{"clienteId":"a","monto":12,"fecha":1700000000003},{"clienteId":"b","monto":50}],"transferencias":[{"clienteId":"a","monto":25,"saldoAntes":100,"fecha":1700000000001,"numeroOp":22,"tipoDestino":"tarjeta","numeroDestino":"1111222233338899","banco":"BPA","referenciaBpa":"TEST-REF","nota":"SECRETO"},{"clienteId":"b","monto":99}],"finanzas":[{"monto":1234}]}');
       SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
@@ -45,6 +52,16 @@ const path = require('node:path');
         BEGIN PERFORM public.gestor_reservar_acceso_cliente('a',1); RAISE EXCEPTION 'stale revision accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
       END $$;
       RESET ROLE;
+      SET ROLE anon;
+      DO $$ DECLARE r jsonb:=public.gestor_contacto_publico_portal(); BEGIN
+        IF r IS DISTINCT FROM '{"whatsapp":"5351234567","correo":"prueba@example.invalid"}'::jsonb THEN RAISE EXCEPTION 'unexpected public contact'; END IF;
+      END $$;
+      RESET ROLE;
+      INSERT INTO public.gestor_administradores_portal(usuario_id) VALUES ('00000000-0000-0000-0000-000000000003');
+      SET ROLE anon;
+      DO $$ BEGIN IF public.gestor_contacto_publico_portal() IS DISTINCT FROM '{"whatsapp":null,"correo":null}'::jsonb THEN RAISE EXCEPTION 'ambiguous contact shown'; END IF; END $$;
+      RESET ROLE;
+      DELETE FROM public.gestor_administradores_portal WHERE usuario_id='00000000-0000-0000-0000-000000000003';
       CREATE TEMP TABLE test_reserva AS SELECT public.gestor_reservar_acceso_cliente('a',0) AS id;
       SELECT public.gestor_completar_acceso_cliente((SELECT id FROM test_reserva),'00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002');
       SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
