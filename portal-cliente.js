@@ -15,20 +15,47 @@
     ['vistaSaldo','vistaRecientes','vistaHistorial','sinPermisos'].forEach(id=>$(id).hidden=true);
     $('claveActual').value=''; $('nuevaClave').value=''; $('confirmarClave').value='';
   }
-  function renderMovimientos(list, movimientos) {
+  function renderMovimientos(list, movimientos, abiertos) {
     list.replaceChildren();
     if (!Array.isArray(movimientos) || !movimientos.length) { const p=document.createElement('p'); p.className='empty'; p.textContent='Todavía no tenés movimientos registrados.'; list.append(p); return; }
     movimientos.forEach(item => {
       if (!item || !['recibo','transferencia'].includes(item.tipo)) return;
       const row=document.createElement('article'); row.className='mov '+item.tipo;
+      const resumen=document.createElement('div'); resumen.className='mov-resumen';
       const icon=document.createElement('span'); icon.className='mov-icon'; icon.setAttribute('aria-hidden','true'); icon.textContent=item.tipo==='recibo'?'↓':'↑';
       const info=document.createElement('div'); info.className='mov-detalle'; const tipo=document.createElement('strong'); tipo.textContent=item.tipo==='recibo'?'Recibo':'Transferencia'; const dia=document.createElement('small'); dia.textContent=fecha(item.fecha); info.append(tipo,dia);
       const importe=document.createElement('div'); importe.className='mov-importe'; importe.textContent=dinero(item.monto);
       if (item.tipo==='recibo' && item.neto !== null && item.neto !== undefined) { const detalle=document.createElement('small'); detalle.textContent='Neto: '+dinero(item.neto); importe.append(detalle); }
-      row.append(icon,info,importe); list.append(row);
+      resumen.append(icon,info,importe); row.append(resumen);
+      const detalle=document.createElement('details'); detalle.className='mov-expandir';
+      detalle.dataset.clave=JSON.stringify([list.id,item.tipo,item.numeroOp,item.fecha,item.monto]);
+      detalle.open=abiertos.has(detalle.dataset.clave);
+      const titulo=document.createElement('summary'); titulo.textContent='Ver detalles'; detalle.append(titulo);
+      const datos=document.createElement('dl'); datos.className='mov-datos';
+      function campo(nombre,valor) {
+        if (valor===null || valor===undefined || valor==='') return;
+        const dt=document.createElement('dt'),dd=document.createElement('dd'); dt.textContent=nombre; dd.textContent=String(valor); datos.append(dt,dd);
+      }
+      campo('Operación',item.numeroOp ? '#'+item.numeroOp : null);
+      campo('Fecha',fecha(item.fecha)); campo('Importe',dinero(item.monto));
+      if (item.tipo==='recibo') {
+        if (item.comision!==undefined && item.comision!==null) campo('Comisión',dinero(item.comision));
+        if (item.neto!==undefined && item.neto!==null) campo('Neto',dinero(item.neto));
+      } else {
+        campo('Destino',item.tipoDestino==='tarjeta' ? 'Tarjeta' : item.tipoDestino==='monedero' ? 'Monedero' : null);
+        campo('Número de destino',item.destino);
+        campo('Banco',item.banco); campo('Referencia',item.referencia);
+        if (item.saldoRestante!==undefined && item.saldoRestante!==null) campo('Saldo restante registrado',dinero(item.saldoRestante));
+      }
+      detalle.append(datos);
+      if (item.tipo==='transferencia' && item.saldoRestante!==undefined && item.saldoRestante!==null) {
+        const aviso=document.createElement('p'); aviso.className='mov-nota'; aviso.textContent='Saldo calculado con los datos guardados de esta operación; puede ser distinto del saldo actual.'; detalle.append(aviso);
+      }
+      row.append(detalle); list.append(row);
     });
   }
   function render(data) {
+    const abiertos=new Set([...document.querySelectorAll('.mov-expandir[open]')].map(el=>el.dataset.clave));
     limpiar();
     $('saludo').textContent = data.nombre ? 'Hola, ' + data.nombre : 'Hola';
     $('actualizado').textContent = 'Actualizado: ' + new Date().toLocaleString('es-ES');
@@ -37,8 +64,8 @@
     $('vistaSaldo').hidden=!saldo; $('vistaRecientes').hidden=!recientes; $('vistaHistorial').hidden=!historial;
     $('sinPermisos').hidden=saldo || recientes || historial;
     if (saldo) $('saldo').textContent=dinero(data.saldo);
-    if (recientes) renderMovimientos($('listaRecientes'),data.recientes);
-    if (historial) renderMovimientos($('listaMovimientos'),data.movimientos);
+    if (recientes) renderMovimientos($('listaRecientes'),data.recientes,abiertos);
+    if (historial) renderMovimientos($('listaMovimientos'),data.movimientos,abiertos);
   }
   async function cargar() {
     if (!supabase || !usuario) return; if (enCurso) { recargarPendiente=true; return; } const token=++generation, userId=usuario.id; enCurso=true; $('reintentar').hidden=true; mensaje('Consultando tu cuenta…');

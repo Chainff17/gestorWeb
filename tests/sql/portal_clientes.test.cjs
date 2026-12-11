@@ -21,6 +21,7 @@ const path = require('node:path');
       GRANT USAGE ON SCHEMA public,auth TO authenticated,service_role;
     `);
     await db.exec(fs.readFileSync(path.join(__dirname,'../../supabase/migrations/202612100009_portal_clientes.sql'),'utf8'));
+    await db.exec(fs.readFileSync(path.join(__dirname,'../../supabase/migrations/202612100010_detalles_portal_cliente.sql'),'utf8'));
     await db.exec(`
       INSERT INTO auth.users(id,encrypted_password,raw_app_meta_data) VALUES
        ('00000000-0000-0000-0000-000000000001','owner','{}'),
@@ -28,7 +29,7 @@ const path = require('node:path');
        ('00000000-0000-0000-0000-000000000003','other','{}');
       INSERT INTO public.gestor_administradores_portal(usuario_id) VALUES ('00000000-0000-0000-0000-000000000001');
       INSERT INTO public.gestor_snapshots(user_id,payload) VALUES ('00000000-0000-0000-0000-000000000001',
-       '{"clientes":[{"id":"a","nombre":"Ana","saldo":100,"nota":"SECRETO"},{"id":"b","nombre":"Beto","saldo":200}],"recibos":[{"clienteId":"a","monto":80,"neto":75,"fecha":1700000000000,"nota":"PRIVADA"},{"clienteId":"a","monto":11,"fecha":1700000000002},{"clienteId":"a","monto":12,"fecha":1700000000003},{"clienteId":"b","monto":50}],"transferencias":[{"clienteId":"a","monto":25,"fecha":1700000000001,"numeroDestino":"SECRETO"},{"clienteId":"b","monto":99}],"finanzas":[{"monto":1234}]}');
+       '{"clientes":[{"id":"a","nombre":"Ana","saldo":100,"nota":"SECRETO"},{"id":"b","nombre":"Beto","saldo":200}],"recibos":[{"clienteId":"a","monto":80,"comision":5,"neto":75,"fecha":1700000000000,"numeroOp":21,"nota":"PRIVADA"},{"clienteId":"a","monto":11,"fecha":1700000000002},{"clienteId":"a","monto":12,"fecha":1700000000003},{"clienteId":"b","monto":50}],"transferencias":[{"clienteId":"a","monto":25,"saldoAntes":100,"fecha":1700000000001,"numeroOp":22,"tipoDestino":"tarjeta","numeroDestino":"1111222233338899","banco":"BPA","referenciaBpa":"TEST-REF","nota":"SECRETO"},{"clienteId":"b","monto":99}],"finanzas":[{"monto":1234}]}');
       SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
       SET ROLE authenticated;
       DO $$ BEGIN
@@ -98,7 +99,7 @@ const path = require('node:path');
       SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false); SET ROLE authenticated;
       DO $$ DECLARE r jsonb:=public.gestor_portal_cliente(); BEGIN
         IF r ? 'saldo' OR r ? 'movimientos' OR jsonb_array_length(r->'recientes') IS DISTINCT FROM 3 OR (r->'recientes'->0->>'monto')::numeric IS DISTINCT FROM 12 THEN RAISE EXCEPTION 'recent-only leaked or failed %',r; END IF;
-        IF r::text ~ 'SECRETO|PRIVADA|Beto|1234|numeroDestino|nota' THEN RAISE EXCEPTION 'private fields leaked %',r; END IF;
+        IF r::text ~ 'SECRETO|PRIVADA|Beto|1234|1111222233338899|numeroDestino|nota|saldoRestante' THEN RAISE EXCEPTION 'private fields leaked %',r; END IF;
       END $$;
       RESET ROLE;
       SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false); SET ROLE authenticated;
@@ -107,7 +108,8 @@ const path = require('node:path');
       SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false); SET ROLE authenticated;
       DO $$ DECLARE r jsonb:=public.gestor_portal_cliente(); BEGIN
         IF r ? 'saldo' OR r ? 'recientes' OR jsonb_array_length(r->'movimientos') IS DISTINCT FROM 4 THEN RAISE EXCEPTION 'history-only leaked or failed %',r; END IF;
-        IF r::text ~ 'SECRETO|PRIVADA|Beto|1234|numeroDestino|nota' THEN RAISE EXCEPTION 'private fields leaked %',r; END IF;
+        IF r->'movimientos'->2->>'destino' IS DISTINCT FROM '•••• 8899' OR r->'movimientos'->2->>'referencia' IS DISTINCT FROM 'TEST-REF' OR r->'movimientos'->3->>'comision' IS DISTINCT FROM '5' THEN RAISE EXCEPTION 'missing operation details %',r; END IF;
+        IF r::text ~ 'SECRETO|PRIVADA|Beto|1234|1111222233338899|numeroDestino|nota|saldoRestante' THEN RAISE EXCEPTION 'private fields leaked %',r; END IF;
       END $$;
       RESET ROLE;
       SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false); SET ROLE authenticated;
@@ -116,6 +118,7 @@ const path = require('node:path');
       SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false); SET ROLE authenticated;
       DO $$ DECLARE r jsonb:=public.gestor_portal_cliente(); BEGIN
         IF (r->>'saldo')::numeric IS DISTINCT FROM 100 OR jsonb_array_length(r->'recientes') IS DISTINCT FROM 3 OR jsonb_array_length(r->'movimientos') IS DISTINCT FROM 4 THEN RAISE EXCEPTION 'full access failed %',r; END IF;
+        IF (r->'movimientos'->2->>'saldoRestante')::numeric IS DISTINCT FROM 75 THEN RAISE EXCEPTION 'balance permission did not expose historical balance %',r; END IF;
       END $$;
       RESET ROLE;
       SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
