@@ -2015,7 +2015,11 @@
             <label style="display:block; margin:8px 0"><input type="checkbox" id="permisoRecientes"> Ver las 3 operaciones más recientes</label>
             <label style="display:block; margin:8px 0"><input type="checkbox" id="permisoHistorial"> Ver historial completo de recibos y transferencias</label>
             <button type="button" id="guardarPermisosCliente" class="btn-small btn-secondary">Guardar permisos</button>
-          </fieldset><button type="button" id="revocarAccesoCliente" class="btn-small btn-secondary">Revocar acceso</button></div>
+          </fieldset>
+          <button type="button" id="verVistaPreviaCliente" class="btn-small btn-secondary">Vista previa como cliente</button>
+          <p class="hint">La vista previa usa únicamente los permisos guardados y los datos sincronizados. Guardá los cambios antes de verla. Si la cuenta está pendiente, el cliente aún deberá cambiar su contraseña.</p>
+          <div id="contenedorVistaPreviaCliente" hidden><iframe id="marcoVistaPreviaCliente" title="Vista previa del portal de cliente" style="width:100%;height:620px;max-height:70vh;border:1px solid var(--border-color);border-radius:10px" sandbox="allow-scripts allow-same-origin allow-downloads allow-popups"></iframe><button type="button" id="cerrarVistaPreviaCliente" class="btn-small btn-secondary">Cerrar vista previa</button></div>
+          <button type="button" id="revocarAccesoCliente" class="btn-small btn-secondary">Revocar acceso</button></div>
         <div class="modal-actions"><button type="button" class="btn-modal-cancel" id="cerrarAccesoCliente">Cerrar</button></div>
     </div></div>
     <div class="modal-overlay" id="modalRevisarSms" role="dialog" aria-modal="true" aria-labelledby="tituloRevisarSms" aria-describedby="detalleRevisarSms"><div class="modal">
@@ -3854,7 +3858,7 @@
 
     let accesoClienteId = null, accesoFoco = null, accesoSolicitud = 0, creandoAcceso = false, guardandoPermisos = false, versionPermisosAcceso = null;
     function cerrarAccesoCliente() {
-        accesoSolicitud++; accesoClienteId=null; versionPermisosAcceso=null; $('claveAccesoCliente').value=''; $('confirmarClaveAccesoCliente').value=''; $('correoAccesoCliente').value='';
+        cerrarVistaPreviaCliente(); accesoSolicitud++; accesoClienteId=null; versionPermisosAcceso=null; $('claveAccesoCliente').value=''; $('confirmarClaveAccesoCliente').value=''; $('correoAccesoCliente').value='';
         const abierto=$('modalAccesoCliente').classList.contains('open'); $('modalAccesoCliente').classList.remove('open');
         if (abierto && accesoFoco && accesoFoco.isConnected) accesoFoco.focus(); accesoFoco=null;
     }
@@ -3880,6 +3884,29 @@
             $('formAccesoCliente').hidden=!!acceso; $('accionesAccesoCliente').hidden=!acceso;
             if (acceso) { versionPermisosAcceso=Number.isSafeInteger(acceso.version_permisos) ? acceso.version_permisos : null; $('permisoSaldo').checked=acceso.ver_saldo===true; $('permisoRecientes').checked=acceso.ver_recientes===true; $('permisoHistorial').checked=acceso.ver_historial===true; }
         } catch (_) { if (solicitud===accesoSolicitud) $('estadoAccesoCliente').textContent='No se pudo consultar el acceso. Comprobá la conexión.'; }
+    }
+    let datosVistaPreviaCliente=null, vistaPreviaSolicitud=0;
+    function cerrarVistaPreviaCliente() {
+        vistaPreviaSolicitud++; datosVistaPreviaCliente=null; $('contenedorVistaPreviaCliente').hidden=true;
+        $('marcoVistaPreviaCliente').removeAttribute('src');
+    }
+    window.addEventListener('message',e=>{
+        if (e.origin!==location.origin || e.source!==$('marcoVistaPreviaCliente').contentWindow || !datosVistaPreviaCliente || e.data?.tipo!=='gestor-vista-previa-lista') return;
+        e.source.postMessage({tipo:'gestor-vista-previa',proyeccion:datosVistaPreviaCliente.proyeccion,contacto:datosVistaPreviaCliente.contacto},location.origin);
+    });
+    async function mostrarVistaPreviaCliente() {
+        if (!usuarioActual || !accesoClienteId) return;
+        cerrarVistaPreviaCliente(); const solicitud=accesoSolicitud, usuario=usuarioActual.id, id=accesoClienteId, intento=++vistaPreviaSolicitud;
+        $('verVistaPreviaCliente').disabled=true; $('estadoAccesoCliente').textContent='Preparando vista previa…';
+        try {
+            const {data,error}=await sb.rpc('gestor_vista_previa_cliente',{p_cliente_id:id});
+            if (solicitud!==accesoSolicitud || intento!==vistaPreviaSolicitud || !usuarioActual || usuarioActual.id!==usuario) return;
+            if (error || !data || !data.proyeccion || !['activo','pendiente'].includes(data.estado)) throw error || new Error('respuesta inválida');
+            datosVistaPreviaCliente=data; $('contenedorVistaPreviaCliente').hidden=false;
+            $('marcoVistaPreviaCliente').src='cliente.html#vista-previa';
+            $('estadoAccesoCliente').textContent=data.estado==='pendiente' ? 'Vista previa de los permisos guardados; la cuenta aún no está activada.' : 'Vista previa de los permisos guardados.';
+        } catch (_) { if (solicitud===accesoSolicitud && intento===vistaPreviaSolicitud) $('estadoAccesoCliente').textContent='No se pudo cargar la vista previa. Comprobá la conexión y los permisos guardados.'; }
+        finally { $('verVistaPreviaCliente').disabled=false; }
     }
     async function crearCuentaConsulta() {
         if (creandoAcceso || !usuarioActual || !accesoClienteId) return;
@@ -3909,7 +3936,7 @@
             const {data,error}=await sb.rpc('gestor_permisos_cliente',args);
             if (solicitud!==accesoSolicitud || !usuarioActual || usuarioActual.id!==userId) return;
             if (error || data!==true) throw error || new Error('sin cambios');
-            versionPermisosAcceso++; $('estadoAccesoCliente').textContent='Permisos guardados. El cliente verá los cambios al actualizar su cuenta.';
+            cerrarVistaPreviaCliente(); versionPermisosAcceso++; $('estadoAccesoCliente').textContent='Permisos guardados. El cliente verá los cambios al actualizar su cuenta.';
         } catch (_) { if (solicitud===accesoSolicitud) $('estadoAccesoCliente').textContent='No se pudo confirmar el cambio. Cerrá y volvé a abrir el acceso para consultar los permisos guardados.'; }
         finally { guardandoPermisos=false; ['guardarPermisosCliente','permisoSaldo','permisoRecientes','permisoHistorial'].forEach(id=>$(id).disabled=false); }
     }
@@ -3920,7 +3947,7 @@
         try { const {data,error}=await sb.rpc('gestor_revocar_acceso_cliente',{p_cliente_id:id});
             if (solicitud!==accesoSolicitud || !usuarioActual || usuarioActual.id!==userId) return;
             if (error || !data) throw error || new Error('sin cambios');
-            $('estadoAccesoCliente').textContent='Acceso revocado. La cuenta ya no puede consultar sus datos.'; $('accionesAccesoCliente').hidden=true;
+            cerrarVistaPreviaCliente(); $('estadoAccesoCliente').textContent='Acceso revocado. La cuenta ya no puede consultar sus datos.'; $('accionesAccesoCliente').hidden=true;
         } catch (_) { if (solicitud===accesoSolicitud) $('estadoAccesoCliente').textContent='No se pudo confirmar la revocación. Volvé a consultar.'; }
         finally { $('revocarAccesoCliente').disabled=false; }
     }
@@ -6189,6 +6216,8 @@
         $('crearAccesoCliente').addEventListener('click', crearCuentaConsulta);
         $('revocarAccesoCliente').addEventListener('click', revocarCuentaConsulta);
         $('guardarPermisosCliente').addEventListener('click', guardarPermisosConsulta);
+        $('verVistaPreviaCliente').addEventListener('click', mostrarVistaPreviaCliente);
+        $('cerrarVistaPreviaCliente').addEventListener('click', cerrarVistaPreviaCliente);
         $('modalAccesoCliente').addEventListener('click', e => { if (e.target === $('modalAccesoCliente')) cerrarAccesoCliente(); });
         $('cancelarRevisarSms').addEventListener('click', cerrarRevisarSms);
         $('confirmarRevisarSms').addEventListener('click', confirmarRevisarSms);

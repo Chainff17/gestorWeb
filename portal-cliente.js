@@ -3,7 +3,8 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const sections = ['acceso','cambiarClave','cuenta'];
-  const supabase = window.supabase && window.supabase.createClient('https://kpppgkamkglfmjshpnwv.supabase.co','sb_publishable_2EQF4_-yjUoyvOeTinKmgw_HUYz1Mro', {auth:{storageKey:'gestor_cliente_auth_kpppgkamkglfmjshpnwv',persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+  const esVistaPrevia = window.location.hash === '#vista-previa' && window.parent !== window;
+  const supabase = !esVistaPrevia && window.supabase && window.supabase.createClient('https://kpppgkamkglfmjshpnwv.supabase.co','sb_publishable_2EQF4_-yjUoyvOeTinKmgw_HUYz1Mro', {auth:{storageKey:'gestor_cliente_auth_kpppgkamkglfmjshpnwv',persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
   let usuario = null, generation = 0, enCurso = false, recargarPendiente = false, datosActuales = null;
   function vista(id) { sections.forEach(s => $(s).hidden = s !== id); }
   function mensaje(texto) { $('mensaje').textContent = texto || ''; }
@@ -11,8 +12,8 @@
   function fecha(v) { if (v === null || v === undefined || v === '') return 'Fecha no disponible'; const n = Number(v); const d = new Date(typeof v==='string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v+'T00:00:00' : Number.isFinite(n) && v !== null && v !== '' ? n : v); return Number.isFinite(d.getTime()) ? d.toLocaleDateString('es-ES',{day:'2-digit',month:'short',year:'numeric'}) : 'Fecha no disponible'; }
   function limpiar(conservarFiltros=false) {
     datosActuales=null;
-    if (!conservarFiltros) { $('filtroDesde').value=''; $('filtroHasta').value=''; $('filtroTipo').value='todos'; }
-    $('actualizado').textContent=''; $('saldo').textContent='—'; $('saludo').textContent='Hola';
+    if (!conservarFiltros) { $('filtroDesde').value=''; $('filtroHasta').value=''; $('filtroTipo').value='todos'; $('filtroBuscar').value=''; }
+    $('actualizado').textContent=''; $('avisoSincronizacion').textContent=''; $('avisoSincronizacion').hidden=true; $('totalesMovimientos').textContent=''; $('saldo').textContent='—'; $('saludo').textContent='Hola';
     $('listaRecientes').replaceChildren(); $('listaMovimientos').replaceChildren();
     ['vistaSaldo','vistaRecientes','vistaHistorial','sinPermisos','filtrosMovimientos','vistaContacto','contactoWhatsappCliente','contactoCorreoCliente'].forEach(id=>$(id).hidden=true);
     $('contactoWhatsappCliente').removeAttribute('href'); $('contactoCorreoCliente').removeAttribute('href'); $('estadoFiltro').textContent='';
@@ -20,7 +21,7 @@
   }
   function renderMovimientos(list, movimientos, abiertos) {
     list.replaceChildren();
-    if (!Array.isArray(movimientos) || !movimientos.length) { const p=document.createElement('p'); p.className='empty'; p.textContent=($('filtroDesde').value || $('filtroHasta').value || $('filtroTipo').value!=='todos') ? 'No hay movimientos para estos filtros.' : 'Todavía no tenés movimientos registrados.'; list.append(p); return; }
+    if (!Array.isArray(movimientos) || !movimientos.length) { const p=document.createElement('p'); p.className='empty'; p.textContent=($('filtroDesde').value || $('filtroHasta').value || $('filtroTipo').value!=='todos' || $('filtroBuscar').value.trim()) ? 'No hay movimientos para estos filtros.' : 'Todavía no tenés movimientos registrados.'; list.append(p); return; }
     movimientos.forEach(item => {
       if (!item || !['recibo','transferencia'].includes(item.tipo)) return;
       const row=document.createElement('article'); row.className='mov '+item.tipo;
@@ -68,12 +69,25 @@
   function filtrosValidos() { return !$('filtroDesde').value || !$('filtroHasta').value || $('filtroDesde').value<=$('filtroHasta').value; }
   function filtrar(lista) {
     if (!filtrosValidos()) return [];
-    const desde=$('filtroDesde').value,hasta=$('filtroHasta').value,tipo=$('filtroTipo').value;
+    const desde=$('filtroDesde').value,hasta=$('filtroHasta').value,tipo=$('filtroTipo').value,buscar=$('filtroBuscar').value.trim().toLocaleLowerCase('es');
     return lista.filter(item=>{
       if (!item || !['recibo','transferencia'].includes(item.tipo) || (tipo!=='todos' && item.tipo!==tipo)) return false;
+      const monto=Number(item.monto);
+      const campos=[item.numeroOp,item.referencia];
+      if (item.monto!==null && item.monto!==undefined && item.monto!=='' && Number.isFinite(monto)) campos.push(String(item.monto),monto.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}));
+      if (buscar && !campos.some(v=>v!==null && v!==undefined && String(v).toLocaleLowerCase('es').includes(buscar))) return false;
       const dia=fechaISO(item.fecha);
       return !(desde || hasta) || (!!dia && (!desde || dia>=desde) && (!hasta || dia<=hasta));
     });
+  }
+  function resumir(lista) {
+    let recibos=0, transferencias=0, omitidos=0;
+    for (const item of lista) {
+      const n=Number(item.monto), cent=Math.round(n*100);
+      if (item.monto===null || item.monto===undefined || item.monto==='' || !Number.isFinite(n) || !Number.isSafeInteger(cent) || !Number.isSafeInteger((item.tipo==='recibo'?recibos:transferencias)+cent)) { omitidos++; continue; }
+      if (item.tipo==='recibo') recibos+=cent; else transferencias+=cent;
+    }
+    return 'Importes brutos filtrados: recibos '+dinero(recibos/100)+' · transferencias '+dinero(transferencias/100)+(omitidos?' · '+omitidos+' importe(s) no disponible(s), excluidos.':'.');
   }
   function renderListas(abiertos=new Set()) {
     const data=datosActuales; if (!data) return;
@@ -82,6 +96,7 @@
     if (historial) renderMovimientos($('listaMovimientos'),filtrar(data.movimientos),abiertos);
     const disponibles=historial ? data.movimientos : recientes ? data.recientes : [];
     $('descargarEstado').disabled=!filtrosValidos();
+    $('totalesMovimientos').textContent=filtrosValidos() ? resumir(filtrar(disponibles))+(historial?'':' Solo sobre las últimas 3 operaciones autorizadas.') : '';
     $('estadoFiltro').textContent=!filtrosValidos() ? 'La fecha desde no puede ser posterior a la fecha hasta.' :
       filtrar(disponibles).length+' movimientos mostrados'+(historial ? '.' : ' entre las últimas 3 operaciones autorizadas.')+ ' Al filtrar por fecha se excluyen movimientos sin fecha.';
   }
@@ -97,6 +112,9 @@
     limpiar(true); datosActuales=data;
     $('saludo').textContent = data.nombre ? 'Hola, ' + data.nombre : 'Hola';
     const sincronizado=data.sincronizadoEn ? new Date(data.sincronizadoEn) : null;
+    const edad=sincronizado ? Date.now()-sincronizado.getTime() : NaN;
+    if (!Number.isFinite(edad) || edad < -300000) { $('avisoSincronizacion').textContent='No se puede comprobar la antigüedad de los datos. Consultá a tu gestor.'; $('avisoSincronizacion').hidden=false; }
+    else if (edad>=24*60*60*1000) { $('avisoSincronizacion').textContent='Los datos llevan más de 24 horas sin sincronizarse. El saldo podría no estar actualizado; consultá a tu gestor.'; $('avisoSincronizacion').hidden=false; }
     $('actualizado').textContent = (sincronizado && Number.isFinite(sincronizado.getTime()) ? 'Datos sincronizados: '+sincronizado.toLocaleString('es-ES')+' · ' : '') + 'Consulta actualizada: ' + new Date().toLocaleString('es-ES');
     const tiene = k => Object.prototype.hasOwnProperty.call(data,k);
     const saldo=tiene('saldo'), recientes=Array.isArray(data.recientes), historial=Array.isArray(data.movimientos);
@@ -122,8 +140,10 @@
       linea('Generado: '+new Date().toLocaleString('es-ES'));
       if (estado) {
         linea('Período: '+($('filtroDesde').value || 'sin inicio')+' a '+($('filtroHasta').value || 'sin fin')+' | Tipo: '+$('filtroTipo').value);
+        if ($('filtroBuscar').value.trim()) linea('Búsqueda: '+$('filtroBuscar').value.trim());
         if (Object.prototype.hasOwnProperty.call(datosActuales,'saldo')) linea('Saldo actual en Gestor: '+dinero(datosActuales.saldo));
         if (!Array.isArray(datosActuales.movimientos)) linea('Solo se incluyen las últimas 3 operaciones autorizadas.');
+        linea(resumir(movimientos));
       }
       linea('Movimientos: '+movimientos.length); y+=3;
       for (const item of movimientos) {
@@ -172,7 +192,8 @@
   $('formAcceso').addEventListener('submit',async e=>{ e.preventDefault(); if (!supabase) { mensaje('No se pudo cargar el servicio.'); return; } const btn=e.currentTarget.querySelector('button'); btn.disabled=true; mensaje('Ingresando…'); try { const {data,error}=await supabase.auth.signInWithPassword({email:$('correo').value.trim(),password:$('clave').value}); $('clave').value=''; if (error || !data.session) { mensaje('No se pudo entrar. Revisá el correo y la contraseña.'); return; } usuario=data.session.user; $('salir').hidden=false; await cargar(); } catch { $('clave').value=''; mensaje('No se pudo entrar. Revisá tu conexión.'); } finally {btn.disabled=false;} });
   $('formClave').addEventListener('submit',async e=>{ e.preventDefault(); const btn=e.currentTarget.querySelector('button'), actual=$('claveActual').value, clave=$('nuevaClave').value; if (!actual || clave.length<12 || new TextEncoder().encode(clave).length>72 || new TextEncoder().encode(actual).length>72 || clave!==$('confirmarClave').value || clave===actual) { mensaje('La contraseña nueva debe ser diferente, coincidir en ambos campos, tener al menos 12 caracteres y no superar 72 bytes UTF-8.'); return; } btn.disabled=true; mensaje('Actualizando contraseña…'); try { const {data,error}=await supabase.functions.invoke('activar-cuenta-cliente',{body:{actual,nueva:clave}}); $('claveActual').value=''; $('nuevaClave').value=''; $('confirmarClave').value=''; if (error || !data || data.ok!==true) throw error || new Error('No se confirmó'); await cargar(); } catch { $('claveActual').value=''; $('nuevaClave').value=''; $('confirmarClave').value=''; mensaje('No se pudo confirmar el cambio. Comprobá la contraseña actual y la conexión; si cambió, usá la nueva como contraseña actual al reintentar.'); } finally {btn.disabled=false;} });
   ['filtroDesde','filtroHasta','filtroTipo'].forEach(id=>$(id).addEventListener('change',()=>renderListas()));
-  $('limpiarFiltros').addEventListener('click',()=>{ $('filtroDesde').value=''; $('filtroHasta').value=''; $('filtroTipo').value='todos'; renderListas(); });
+  $('filtroBuscar').addEventListener('input',()=>renderListas());
+  $('limpiarFiltros').addEventListener('click',()=>{ $('filtroDesde').value=''; $('filtroHasta').value=''; $('filtroTipo').value='todos'; $('filtroBuscar').value=''; renderListas(); });
   $('descargarEstado').addEventListener('click',()=>{if (!datosActuales) return; const lista=Array.isArray(datosActuales.movimientos)?datosActuales.movimientos:datosActuales.recientes; if (Array.isArray(lista)) descargarPdf(filtrar(lista),true);});
   $('actualizar').addEventListener('click',cargar);
   $('reintentar').addEventListener('click',cargar);
@@ -180,5 +201,13 @@
   window.addEventListener('online',()=>{if(usuario)cargar();});
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible' && usuario)cargar();});
   setInterval(()=>{if(usuario && document.visibilityState==='visible') cargar();},30000);
-  iniciar();
+  if (esVistaPrevia) {
+    $('actualizar').hidden=true;
+    mensaje('Vista previa del gestor: muestra permisos guardados y datos sincronizados.');
+    window.addEventListener('message',e=>{
+      if (e.origin!==window.location.origin || e.source!==window.parent || !e.data || e.data.tipo!=='gestor-vista-previa' || !e.data.proyeccion || typeof e.data.proyeccion!=='object') return;
+      usuario={id:'vista-previa'}; render(e.data.proyeccion); renderContacto(e.data.contacto); vista('cuenta');
+    });
+    window.parent.postMessage({tipo:'gestor-vista-previa-lista'},window.location.origin);
+  } else iniciar();
 })();

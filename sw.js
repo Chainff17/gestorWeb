@@ -2,14 +2,14 @@
 // - Estáticos: cache-first con actualización en segundo plano
 // - Navegaciones: network-first con fallback offline
 // - Supabase (API/datos): SIEMPRE red — nunca cachear respuestas de datos
-const CACHE_NAME = 'gestor-pagos-v3.41';
+const CACHE_NAME = 'gestor-pagos-v3.42';
 
 const STATIC_ASSETS = [
   './',
   './index.html',
   './cliente.html',
-  './portal-cliente.js',
-  './portal-cliente.css',
+  './portal-cliente.js?v=3.42',
+  './portal-cliente.css?v=3.42',
   './manifest.json?v=8',
   './offline.html',
   './icon-app-192.png',
