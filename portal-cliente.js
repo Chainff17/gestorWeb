@@ -3,6 +3,22 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const sections = ['acceso','cambiarClave','cuenta'];
+  const claveTema='gestor_portal_tema';
+  function aplicarTema(tema) {
+    const oscuro=tema==='oscuro'; document.documentElement.dataset.tema=oscuro?'oscuro':'claro';
+    const boton=$('temaCliente'), destino=oscuro?'claro':'oscuro';
+    boton.textContent=oscuro?'Claro':'Oscuro'; boton.setAttribute('aria-label','Cambiar a tema '+destino); boton.title='Cambiar a tema '+destino;
+    const meta=document.querySelector('meta[name="theme-color"]'); if (meta) meta.content=oscuro?'#101b29':'#ffffff';
+  }
+  if (!['claro','oscuro'].includes(document.documentElement.dataset.tema)) {
+    let guardado=null; try { guardado=localStorage.getItem(claveTema); } catch (_) {}
+    aplicarTema(guardado==='oscuro' || (guardado!=='claro' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'oscuro' : 'claro');
+  } else aplicarTema(document.documentElement.dataset.tema);
+  $('temaCliente').addEventListener('click',()=>{
+    const tema=document.documentElement.dataset.tema==='oscuro'?'claro':'oscuro';
+    aplicarTema(tema); try { localStorage.setItem(claveTema,tema); } catch (_) {}
+  });
+
   const esVistaPrevia = window.location.hash === '#vista-previa' && window.parent !== window;
   const supabase = !esVistaPrevia && window.supabase && window.supabase.createClient('https://kpppgkamkglfmjshpnwv.supabase.co','sb_publishable_2EQF4_-yjUoyvOeTinKmgw_HUYz1Mro', {auth:{storageKey:'gestor_cliente_auth_kpppgkamkglfmjshpnwv',persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
   let usuario = null, generation = 0, enCurso = false, recargarPendiente = false, datosActuales = null;

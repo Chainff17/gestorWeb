@@ -7,13 +7,17 @@
   <meta name="robots" content="noindex,nofollow">
   <title>Mi cuenta · Gestor</title>
   <link rel="icon" href="icon-app-192.png">
-  <link rel="stylesheet" href="portal-cliente.css?v=3.43">
+  <script>
+    // Evita el destello claro antes de cargar estilos. Solo guarda una preferencia visual local.
+    (()=>{ let elegido=null; try { elegido=localStorage.getItem('gestor_portal_tema'); } catch (_) {} const oscuro=elegido==='oscuro' || (elegido!=='claro' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); document.documentElement.dataset.tema=oscuro?'oscuro':'claro'; })();
+  </script>
+  <link rel="stylesheet" href="portal-cliente.css?v=3.44">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js" integrity="sha384-qovJwSBbRDPP5cEjCp8S0UP66wrvnjaa60XMOGzTNanrThcrGfXfnZkvgY8N1KT3" crossorigin="anonymous"></script>
-  <script defer src="portal-cliente.js?v=3.43"></script>
+  <script defer src="portal-cliente.js?v=3.44"></script>
 </head>
 <body>
-<header><div class="brand"><span aria-hidden="true">G</span><div><strong>Gestor</strong><small>MI CUENTA</small></div></div><button id="salir" type="button" hidden>Cerrar sesión</button></header>
+<header><div class="brand"><span aria-hidden="true">G</span><div><strong>Gestor</strong><small>MI CUENTA</small></div></div><div class="header-acciones"><button id="temaCliente" type="button" aria-label="Cambiar a tema oscuro" title="Cambiar a tema oscuro">Oscuro</button><button id="salir" type="button" aria-label="Cerrar sesión" hidden>Salir</button></div></header>
 <main>
   <section id="acceso" class="auth card" hidden>
     <span class="eyebrow">TU ESPACIO PERSONAL</span>
