@@ -9,6 +9,7 @@
   <link rel="icon" href="icon-app-192.png">
   <link rel="stylesheet" href="portal-cliente.css">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js" integrity="sha384-qovJwSBbRDPP5cEjCp8S0UP66wrvnjaa60XMOGzTNanrThcrGfXfnZkvgY8N1KT3" crossorigin="anonymous"></script>
   <script defer src="portal-cliente.js"></script>
 </head>
 <body>
@@ -40,6 +41,13 @@
     <div class="intro"><div><span class="eyebrow">TU CUENTA</span><h1 id="saludo">Hola</h1><p>Tu información, clara y al día.</p></div><button type="button" id="actualizar">Actualizar</button></div>
     <p id="actualizado" class="hint"></p>
     <div id="vistaSaldo" class="balance card" hidden><span>Tu saldo en Gestor</span><strong id="saldo">—</strong><small>Saldo registrado y sincronizado por tu gestor · CUP</small></div>
+    <section id="filtrosMovimientos" class="card filtros-movimientos" hidden aria-labelledby="tituloFiltros">
+      <h2 id="tituloFiltros">Buscar movimientos</h2>
+      <div class="filtros-campos"><div><label for="filtroDesde">Desde</label><input type="date" id="filtroDesde"></div><div><label for="filtroHasta">Hasta</label><input type="date" id="filtroHasta"></div><div><label for="filtroTipo">Tipo</label><select id="filtroTipo"><option value="todos">Todos</option><option value="recibo">Recibos</option><option value="transferencia">Transferencias</option></select></div></div>
+      <p id="estadoFiltro" class="hint" role="status" aria-live="polite"></p>
+      <div class="filtros-acciones"><button type="button" id="limpiarFiltros">Limpiar filtros</button><button type="button" id="descargarEstado">Descargar estado en PDF</button></div>
+      <p class="hint">Documento informativo de Gestor; no es un comprobante bancario ni confirma acreditaciones.</p>
+    </section>
     <div id="vistaRecientes" class="movimientos card" hidden><div class="section-head"><div><span class="eyebrow">OPERACIONES</span><h2>Movimientos recientes</h2></div></div>
       <p class="hint">Hasta las 3 últimas operaciones registradas y sincronizadas.</p><div id="listaRecientes"></div>
     </div>
@@ -47,6 +55,7 @@
       <p class="hint">Todos tus recibos y transferencias registrados y sincronizados.</p><div id="listaMovimientos"></div>
     </div>
     <p id="sinPermisos" class="hint" hidden>Tu gestor todavía no habilitó información para consultar.</p>
+    <section id="vistaContacto" class="card contacto" hidden><h2>¿Tenés una consulta?</h2><p class="hint">Contactá a tu gestor si necesitás ayuda o no reconocés una operación.</p><div class="contacto-acciones"><a id="contactoWhatsappCliente" target="_blank" rel="noopener noreferrer" hidden>Escribir por WhatsApp</a><a id="contactoCorreoCliente" hidden>Enviar correo</a></div></section>
   </section>
   <div id="mensaje" class="mensaje" role="status" aria-live="polite"></div>
   <div class="reintento"><button type="button" id="reintentar" hidden>Intentar nuevamente</button></div>

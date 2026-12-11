@@ -2,7 +2,7 @@
 // - Estáticos: cache-first con actualización en segundo plano
 // - Navegaciones: network-first con fallback offline
 // - Supabase (API/datos): SIEMPRE red — nunca cachear respuestas de datos
-const CACHE_NAME = 'gestor-pagos-v3.40';
+const CACHE_NAME = 'gestor-pagos-v3.41';
 
 const STATIC_ASSETS = [
   './',
@@ -17,6 +17,7 @@ const STATIC_ASSETS = [
   './icon-apple-180.png',
   'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
+  'https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js',
   'https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.min.js'

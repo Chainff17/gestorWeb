@@ -10,7 +10,7 @@ const path = require('node:path');
       CREATE SCHEMA auth;
       CREATE TABLE auth.users(id uuid PRIMARY KEY, encrypted_password text, raw_app_meta_data jsonb DEFAULT '{}'::jsonb);
       CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT NULLIF(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
-      CREATE TABLE public.gestor_snapshots(user_id uuid PRIMARY KEY,payload jsonb,revision bigint DEFAULT 0);
+      CREATE TABLE public.gestor_snapshots(user_id uuid PRIMARY KEY,payload jsonb,revision bigint DEFAULT 0,updated_at timestamptz DEFAULT now());
       ALTER TABLE public.gestor_snapshots ENABLE ROW LEVEL SECURITY;
       GRANT SELECT ON public.gestor_snapshots TO authenticated;
       CREATE POLICY propio ON public.gestor_snapshots FOR SELECT TO authenticated USING (auth.uid()=user_id);
@@ -22,6 +22,7 @@ const path = require('node:path');
     `);
     await db.exec(fs.readFileSync(path.join(__dirname,'../../supabase/migrations/202612100009_portal_clientes.sql'),'utf8'));
     await db.exec(fs.readFileSync(path.join(__dirname,'../../supabase/migrations/202612100010_detalles_portal_cliente.sql'),'utf8'));
+    await db.exec(fs.readFileSync(path.join(__dirname,'../../supabase/migrations/202612110011_contacto_portal_cliente.sql'),'utf8'));
     await db.exec(`
       INSERT INTO auth.users(id,encrypted_password,raw_app_meta_data) VALUES
        ('00000000-0000-0000-0000-000000000001','owner','{}'),
@@ -33,6 +34,10 @@ const path = require('node:path');
       SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
       SET ROLE authenticated;
       DO $$ BEGIN
+        IF public.gestor_leer_contacto_portal()->>'revision' IS DISTINCT FROM '0' THEN RAISE EXCEPTION 'wrong initial contact'; END IF;
+        IF public.gestor_guardar_contacto_portal('5351234567','prueba@example.invalid',0)->>'ok' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'contact save failed'; END IF;
+        IF public.gestor_guardar_contacto_portal('5350000000',NULL,0)->>'ok' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'stale contact saved'; END IF;
+        BEGIN PERFORM public.gestor_guardar_contacto_portal('invalido',NULL,1); RAISE EXCEPTION 'invalid contact saved'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
         IF NOT public.gestor_puede_administrar_portal() THEN RAISE EXCEPTION 'approved owner denied'; END IF;
         IF public.gestor_estado_cuenta_cliente()<>'no_cliente' THEN RAISE EXCEPTION 'owner classified as client'; END IF;
         BEGIN PERFORM public.gestor_reservar_acceso_cliente('inexistente',0); RAISE EXCEPTION 'invalid client accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
@@ -44,6 +49,9 @@ const path = require('node:path');
       SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
       SET ROLE authenticated;
       DO $$ BEGIN
+        BEGIN PERFORM public.gestor_contacto_para_cliente(); RAISE EXCEPTION 'pending user got contact'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN PERFORM public.gestor_leer_contacto_portal(); RAISE EXCEPTION 'client can read manager settings'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN PERFORM public.gestor_guardar_contacto_portal('5350000000',NULL,0); RAISE EXCEPTION 'client can change contact'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
         BEGIN PERFORM public.gestor_permisos_cliente('a',true,true,true,0); RAISE EXCEPTION 'client can change permissions'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
         IF public.gestor_estado_cuenta_cliente()<>'pendiente' THEN RAISE EXCEPTION 'wrong pending state'; END IF;
         BEGIN PERFORM public.gestor_activar_cuenta_cliente(auth.uid(),'initial','changed'); RAISE EXCEPTION 'client can activate directly'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
@@ -71,7 +79,8 @@ const path = require('node:path');
       RESET ROLE; SET ROLE authenticated;
       DO $$ DECLARE r jsonb; BEGIN
         r:=public.gestor_portal_cliente();
-        IF r->>'nombre' IS DISTINCT FROM 'Ana' OR r ? 'saldo' OR r ? 'recientes' OR r ? 'movimientos' THEN RAISE EXCEPTION 'default must deny access %',r; END IF;
+        IF public.gestor_contacto_para_cliente()->>'whatsapp' IS DISTINCT FROM '5351234567' OR public.gestor_contacto_para_cliente()->>'correo' IS DISTINCT FROM 'prueba@example.invalid' THEN RAISE EXCEPTION 'client contact missing'; END IF;
+        IF r->>'nombre' IS DISTINCT FROM 'Ana' OR r->>'sincronizadoEn' IS NULL OR r ? 'saldo' OR r ? 'recientes' OR r ? 'movimientos' THEN RAISE EXCEPTION 'default must deny access %',r; END IF;
       END $$;
       RESET ROLE;
       SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000003',false);
@@ -156,6 +165,7 @@ const path = require('node:path');
       SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
       SET ROLE authenticated;
       DO $$ BEGIN
+        BEGIN PERFORM public.gestor_contacto_para_cliente(); RAISE EXCEPTION 'revoked client got contact'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
         IF public.gestor_estado_cuenta_cliente()<>'revocado' THEN RAISE EXCEPTION 'wrong revoked state'; END IF;
         BEGIN PERFORM public.gestor_portal_cliente(); RAISE EXCEPTION 'revocation bypass'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
         BEGIN PERFORM public.guardar_gestor_snapshot('{}',NULL); RAISE EXCEPTION 'revoked client can write'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
