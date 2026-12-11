@@ -99,7 +99,7 @@ const {chromium} = require('playwright-core');
       await page.click('#menuHamburguesa'); await page.click('#dropdownMenu [data-section=bd]'); await check('respaldo');
       await page.click('#btnVerCopiasLocales'); await check('copias locales');
       await page.locator('#listaCopiasLocales button').last().click(); await check('revisar copia local'); await page.click('#cancelarRespaldo');
-      await page.click('#menuHamburguesa'); await page.click('#btnMiCuenta'); await check('cuenta'); await page.click('#cuentaPermisosClientes'); await check('acceso desde mi cuenta'); await page.click('#menuHamburguesa'); await page.click('#menuPermisosClientes'); await check('acceso desde menú');
+      await page.click('#menuHamburguesa'); await page.click('#btnMiCuenta'); await check('cuenta'); await page.locator('#contactoPortalConfig summary').click(); await page.locator('#guardarContactoPortal').waitFor({state:'visible'}); await check('contacto para clientes'); await page.click('#cuentaPermisosClientes'); await check('acceso desde mi cuenta'); await page.click('#menuHamburguesa'); await page.click('#menuPermisosClientes'); await check('acceso desde menú');
       await page.click('#menuHamburguesa'); await page.click('.profile-config summary'); await page.click('#btnMonedas'); await check('monedas'); await page.click('#cerrarMonedas');
       await page.click('#menuHamburguesa');
       if (!await page.locator('.profile-config').evaluate(el=>el.open)) await page.click('.profile-config summary');

@@ -2061,6 +2061,13 @@
             </div>
             <button class="btn-primary" id="btnGuardarCuenta">💾 Guardar nombre</button>
             <button class="btn-primary" id="cuentaPermisosClientes" type="button" style="margin-top:10px;background:var(--btn-secondary-bg);color:var(--btn-secondary-text);box-shadow:none;">🔐 Accesos y permisos de clientes</button>
+            <details id="contactoPortalConfig"><summary>📞 Contacto para clientes</summary>
+                <p class="hint">Solo se muestran los medios que elijas guardar. Usá WhatsApp con código de país, por ejemplo +53. No se agrega ningún dato automáticamente.</p>
+                <p id="estadoContactoPortal" class="hint" role="status" aria-live="polite"></p>
+                <div class="form-group"><label for="contactoWhatsapp">WhatsApp (con código de país)</label><input type="tel" id="contactoWhatsapp" maxlength="24" autocomplete="off" disabled></div>
+                <div class="form-group"><label for="contactoCorreo">Correo de contacto</label><input type="email" id="contactoCorreo" maxlength="254" autocomplete="off" disabled></div>
+                <button type="button" id="guardarContactoPortal" class="btn-small btn-secondary" disabled>Guardar contacto</button>
+            </details>
             <hr>
             <div class="form-group">
                 <label>Nueva contraseña</label>
@@ -3505,6 +3512,7 @@
     /* ============================================================
        MI CUENTA (perfil, contraseña — igual en todos los dispositivos)
        ============================================================ */
+    let contactoSolicitud=0, contactoRevision=null, guardandoContacto=false;
     function abrirModalCuenta() {
         if (!usuarioActual) return;
         $('cuentaEmail').value = usuarioActual.email || '—';
@@ -3517,7 +3525,42 @@
     }
 
     function cerrarModalCuenta() {
+        contactoSolicitud++; contactoRevision=null; $('contactoPortalConfig').open=false;
+        $('contactoWhatsapp').value=''; $('contactoCorreo').value=''; $('estadoContactoPortal').textContent='';
+        ['contactoWhatsapp','contactoCorreo','guardarContactoPortal'].forEach(id=>$(id).disabled=true);
         $('modalCuenta').classList.remove('open');
+    }
+    async function cargarContactoPortal() {
+        if (!$('contactoPortalConfig').open || !usuarioActual || !sb) return;
+        const solicitud=++contactoSolicitud, userId=usuarioActual.id; contactoRevision=null;
+        ['contactoWhatsapp','contactoCorreo','guardarContactoPortal'].forEach(id=>$(id).disabled=true);
+        $('estadoContactoPortal').textContent='Consultando contacto…';
+        try {
+            const {data,error}=await sb.rpc('gestor_leer_contacto_portal');
+            if (solicitud!==contactoSolicitud || !usuarioActual || usuarioActual.id!==userId || !$('modalCuenta').classList.contains('open') || !$('contactoPortalConfig').open) return;
+            if (error || !data || !Number.isSafeInteger(data.revision)) throw error || new Error('contacto no disponible');
+            contactoRevision=data.revision; $('contactoWhatsapp').value=data.whatsapp || ''; $('contactoCorreo').value=data.correo || '';
+            ['contactoWhatsapp','contactoCorreo','guardarContactoPortal'].forEach(id=>$(id).disabled=false);
+            $('estadoContactoPortal').textContent='Podés dejar un campo vacío para no mostrar ese medio.';
+        } catch (_) { if (solicitud===contactoSolicitud) $('estadoContactoPortal').textContent='No se pudo consultar el contacto. Cerrá y volvé a abrir esta sección.'; }
+    }
+    async function guardarContactoClientes() {
+        if (!usuarioActual || !sb || guardandoContacto || !Number.isSafeInteger(contactoRevision)) return;
+        const original=$('contactoWhatsapp').value.trim(), correo=$('contactoCorreo').value.trim();
+        if ((original && !/^\+?[0-9 ()-]+$/.test(original)) || (correo && (!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}$/.test(correo) || correo.length>254))) { $('estadoContactoPortal').textContent='Revisá el número internacional y el correo.'; return; }
+        const whatsapp=original.replace(/[^0-9]/g,'');
+        if (whatsapp && !/^[1-9][0-9]{7,14}$/.test(whatsapp)) { $('estadoContactoPortal').textContent='Ingresá el WhatsApp con código de país y entre 8 y 15 dígitos.'; return; }
+        const userId=usuarioActual.id, solicitud=contactoSolicitud, revision=contactoRevision;
+        guardandoContacto=true; ['contactoWhatsapp','contactoCorreo','guardarContactoPortal'].forEach(id=>$(id).disabled=true); $('estadoContactoPortal').textContent='Guardando contacto…';
+        try {
+            const {data,error}=await sb.rpc('gestor_guardar_contacto_portal',{p_whatsapp:whatsapp||null,p_correo:correo||null,p_revision:revision});
+            if (solicitud!==contactoSolicitud || !usuarioActual || usuarioActual.id!==userId) return;
+            if (error || !data || data.ok!==true || !Number.isSafeInteger(data.revision)) throw error || new Error('conflicto');
+            contactoRevision=data.revision; $('contactoWhatsapp').value=whatsapp; $('contactoCorreo').value=correo;
+            $('estadoContactoPortal').textContent='Contacto guardado para tus clientes.';
+            ['contactoWhatsapp','contactoCorreo','guardarContactoPortal'].forEach(id=>$(id).disabled=false);
+        } catch (_) { if (solicitud===contactoSolicitud) { contactoRevision=null; $('estadoContactoPortal').textContent='No se pudo confirmar el cambio. Cerrá y volvé a abrir esta sección para consultar lo guardado.'; } }
+        finally { guardandoContacto=false; }
     }
 
     function irAPermisosClientes() {
@@ -5900,6 +5943,8 @@
             abrirModalCuenta();
         });
         $('cuentaCerrar').addEventListener('click', cerrarModalCuenta);
+        $('contactoPortalConfig').addEventListener('toggle', () => { if ($('contactoPortalConfig').open) cargarContactoPortal(); else { contactoSolicitud++; contactoRevision=null; } });
+        $('guardarContactoPortal').addEventListener('click', guardarContactoClientes);
         $('cuentaPermisosClientes').addEventListener('click', irAPermisosClientes);
         $('menuPermisosClientes').addEventListener('click', irAPermisosClientes);
         $('modalCuenta').addEventListener('click', e => { if (e.target === $('modalCuenta')) cerrarModalCuenta(); });
