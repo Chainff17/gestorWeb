@@ -2149,6 +2149,7 @@
                 <div class="action-sheet-top"><div><span class="section-kicker">TU PRÓXIMO MOVIMIENTO</span><h2 id="tituloAcciones">¿Qué querés hacer?</h2></div><button type="button" id="cerrarAcciones" class="sheet-close" aria-label="Cerrar">✕</button></div>
                 <button type="button" class="sheet-action" id="accionRecibir"><span class="sheet-icon">↓</span><span><strong>Recibir</strong><small>Registrar un nuevo recibo</small></span><span aria-hidden="true">↗</span></button>
                 <button type="button" class="sheet-action" id="accionTransferir"><span class="sheet-icon">↑</span><span><strong>Transferir</strong><small>Registrar una transferencia</small></span><span aria-hidden="true">↗</span></button>
+                <button type="button" class="sheet-action" id="accionPendientes"><span class="sheet-icon">📨</span><span><strong>Pendientes BPA</strong><small>Revisar y asignar comprobantes</small></span><span aria-hidden="true">↗</span></button>
             </div>
         </div>
 
@@ -2229,31 +2230,36 @@
         <div id="section-operaciones" class="section">
             <div class="page-heading"><div><span class="section-kicker">MOVIMIENTOS</span><h1>Nueva operación</h1><p>Registrá un recibo o una transferencia.</p></div><span class="page-heading-icon" aria-hidden="true">✳</span></div>
             <div style="display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap;">
-                <button class="tab-btn active" id="btnMostrarRecibir">📥 Recibir</button>
-                <button class="tab-btn" id="btnMostrarTransferir">📤 Transferir</button>
+                <button type="button" class="tab-btn active" id="btnMostrarRecibir" aria-pressed="true">📥 Recibir</button>
+                <button type="button" class="tab-btn" id="btnMostrarTransferir" aria-pressed="false">📤 Transferir</button>
+                <button type="button" class="tab-btn" id="btnMostrarPendientes" aria-pressed="false">📨 Pendientes</button>
             </div>
 
-            <div class="card" id="bandejaSmsBpa">
+            <div class="card" id="bandejaSmsBpa" style="display:none;">
                 <h3>📨 Transferencias BPA pendientes</h3>
                 <p class="hint">Comprobantes recibidos en tu cuenta. El SMS no verifica la acreditación. Revisá cada movimiento y elegí el cliente antes de afectar su saldo.</p>
                 <button type="button" id="cargarSmsPendientes" class="btn-small btn-secondary">Actualizar pendientes</button>
                 <p id="estadoSmsPendientes" class="hint" role="status">Pulsa actualizar para consultar.</p>
                 <div class="sms-card" id="asignacionSmsOrden">
                     <strong>Asignar por orden</strong>
-                    <p class="hint">Elegí un cliente una sola vez. Cada pulsación registra el siguiente comprobante en orden de llegada a Gestor (el más antiguo primero, no necesariamente la fecha del SMS) y descuenta su saldo. Detenete cuando el siguiente sea de otro cliente; Gestor no identifica al cliente automáticamente. Los filtros de la lista no cambian este orden.</p>
+                    <p class="hint">Elegí un cliente. Cada toque asigna el siguiente comprobante por orden de llegada a Gestor y descuenta su saldo. Revisá el destino y cambiá de cliente cuando corresponda: no se identifica automáticamente. Los filtros no alteran el orden.</p>
                     <div class="form-group"><label for="clienteSmsOrden">Cliente para los siguientes comprobantes</label><select id="clienteSmsOrden"><option value="">Elegir cliente</option></select></div>
                     <p id="siguienteSmsOrden" class="sms-detail" role="status" aria-live="polite">Actualizá los pendientes para ver el siguiente.</p>
                     <button type="button" id="asignarSmsOrden" class="btn-small btn-primary" disabled>Asignar siguiente</button>
                 </div>
-                <div class="campos-dobles">
+                <details id="detallesListaSms" class="sms-review" style="margin-top:14px">
+                  <summary>Ver lista y filtros</summary>
+                  <p class="hint">La asignación por orden usa toda la bandeja, aunque la lista esté filtrada. La llegada a Gestor no siempre coincide con la fecha del SMS.</p>
+                  <div class="campos-dobles">
                     <div class="form-group"><label for="filtroSmsFecha">Fecha del comprobante</label><input type="date" id="filtroSmsFecha"></div>
                     <div class="form-group"><label for="filtroSmsTipo">Tipo</label><select id="filtroSmsTipo"><option value="todos">Todos</option><option value="tarjeta">Tarjeta</option><option value="monedero">Monedero</option></select></div>
                 </div>
                 <div class="form-group"><label for="filtroSmsBusqueda">Buscar por importe, destino o referencia</label><input type="search" id="filtroSmsBusqueda" autocomplete="off" placeholder="Importe, últimos dígitos o referencia"></div>
                 <p id="resultadoFiltroSms" class="hint" role="status"></p>
-                <div id="listaSmsPendientes"></div>
-                <details style="margin-top:14px">
-                    <summary style="min-height:44px;padding:10px 0;cursor:pointer">🔎 Consultar estado por número de transacción</summary>
+                  <div id="listaSmsPendientes"></div>
+                </details>
+                <details id="detallesSeguimientoSms" class="sms-review" style="margin-top:8px">
+                    <summary>🔎 Consultar estado por número de transacción</summary>
                     <p class="hint">Consultá si un comprobante llegó a esta cuenta y si está pendiente o ya fue registrado. No se modifica ningún dato.</p>
                     <div class="form-group"><label for="referenciaSeguimientoSms">Nro. de transacción del SMS</label><input type="search" id="referenciaSeguimientoSms" maxlength="80" autocomplete="off" placeholder="Ej.: ABC123"></div>
                     <button type="button" id="buscarSeguimientoSms" class="btn-small btn-secondary">Consultar estado</button>
@@ -3647,12 +3653,13 @@
         document.querySelectorAll('#dropdownMenu button').forEach(b => b.classList.remove('active-drop'));
         const dropBtn = document.querySelector('#dropdownMenu button[data-section="' + section + '"]');
         if (dropBtn) dropBtn.classList.add('active-drop');
-        refresh();
+        if (section === 'operaciones' && centrarBandejaSms) cambiarPestanaOperaciones('pendientes');
+        else refresh();
         if (section === 'inicio' && usuarioActual) actualizarAvisoSms();
         if (section === 'operaciones') {
-            if (usuarioActual) cargarSmsPendientes();
+            if (!centrarBandejaSms && opTab === 'pendientes' && usuarioActual) cargarSmsPendientes();
             setTimeout(() => {
-                const target2 = centrarBandejaSms ? $('cargarSmsPendientes') : (opTab === 'recibir' ? $('recibirMonto') : $('transferirMonto'));
+                const target2 = opTab === 'pendientes' ? $('cargarSmsPendientes') : (opTab === 'recibir' ? $('recibirMonto') : $('transferirMonto'));
                 if (target2 && currentSection === 'operaciones') target2.focus();
             }, 120);
         }
@@ -3683,16 +3690,19 @@
 
     function cambiarPestanaOperaciones(pestana) {
         opTab = pestana;
-        $('btnMostrarRecibir').classList.toggle('active', pestana === 'recibir');
-        $('btnMostrarTransferir').classList.toggle('active', pestana === 'transferir');
+        [['btnMostrarRecibir','recibir'],['btnMostrarTransferir','transferir'],['btnMostrarPendientes','pendientes']].forEach(([id,nombre]) => {
+            const activo=pestana===nombre; $(id).classList.toggle('active',activo); $(id).setAttribute('aria-pressed',String(activo));
+        });
         $('sub-recibir').style.display = pestana === 'recibir' ? 'block' : 'none';
         $('sub-transferir').style.display = pestana === 'transferir' ? 'block' : 'none';
+        $('bandejaSmsBpa').style.display = pestana === 'pendientes' ? 'block' : 'none';
         $('sub-lista-recibos').style.display = pestana === 'recibir' ? 'block' : 'none';
         $('sub-lista-transferencias').style.display = pestana === 'transferir' ? 'block' : 'none';
         refresh();
+        if (pestana === 'pendientes' && currentSection === 'operaciones' && usuarioActual) cargarSmsPendientes();
         setTimeout(() => {
-            const t = pestana === 'recibir' ? $('recibirMonto') : $('transferirMonto');
-            if (t) t.focus();
+            const t = pestana === 'pendientes' ? $('cargarSmsPendientes') : (pestana === 'recibir' ? $('recibirMonto') : $('transferirMonto'));
+            if (t && currentSection === 'operaciones' && opTab === pestana) t.focus();
         }, 120);
     }
 
@@ -3726,7 +3736,7 @@
                 break;
             case 'operaciones':
                 if (opTab === 'recibir') renderRecibosOperaciones();
-                else renderTransferenciasOperaciones();
+                else if (opTab === 'transferir') renderTransferenciasOperaciones();
                 break;
             case 'saldo': renderSaldo(); break;
             case 'historial':
@@ -6029,13 +6039,14 @@
         $('menuAcciones').addEventListener('click', e => { if (e.target === $('menuAcciones')) cerrarAcciones(true); });
         $('menuAcciones').addEventListener('keydown', e => {
             if (e.key !== 'Tab') return;
-            const elementos = [$('cerrarAcciones'), $('accionRecibir'), $('accionTransferir')];
+            const elementos = [$('cerrarAcciones'), $('accionRecibir'), $('accionTransferir'), $('accionPendientes')];
             const indice = elementos.indexOf(document.activeElement);
             if (e.shiftKey && (indice <= 0)) { e.preventDefault(); elementos[elementos.length - 1].focus(); }
             else if (!e.shiftKey && indice === elementos.length - 1) { e.preventDefault(); elementos[0].focus(); }
         });
         $('accionRecibir').addEventListener('click', () => { cambiarPestanaOperaciones('recibir'); cambiarSeccion('operaciones'); });
         $('accionTransferir').addEventListener('click', () => { cambiarPestanaOperaciones('transferir'); cambiarSeccion('operaciones'); });
+        $('accionPendientes').addEventListener('click', () => cambiarSeccion('operaciones', true));
         $('irClientesInicio').addEventListener('click', () => cambiarSeccion('clientes'));
 
         /* --- Clientes --- */
@@ -6076,6 +6087,7 @@
         });
         $('btnMostrarRecibir').addEventListener('click', () => cambiarPestanaOperaciones('recibir'));
         $('btnMostrarTransferir').addEventListener('click', () => cambiarPestanaOperaciones('transferir'));
+        $('btnMostrarPendientes').addEventListener('click', () => cambiarPestanaOperaciones('pendientes'));
 
         $('recibirMonto').addEventListener('input', () => { actualizarCamposRecibo(); actualizarSaldoOperacionRecibir(); });
         $('recibirCliente').addEventListener('change', () => {
@@ -6104,7 +6116,7 @@
         $('buscarSeguimientoSms').addEventListener('click', consultarSeguimientoSms);
         $('referenciaSeguimientoSms').addEventListener('input', () => { solicitudSeguimientoSms++; $('resultadoSeguimientoSms').textContent = ''; });
         setupEnter('referenciaSeguimientoSms','buscarSeguimientoSms');
-        setInterval(() => { if (usuarioActual && document.visibilityState === 'visible' && navigator.onLine && !registroSmsEnCurso) { if (currentSection === 'operaciones') cargarSmsPendientes(); else if (currentSection === 'inicio') actualizarAvisoSms(); } }, 45000);
+        setInterval(() => { if (usuarioActual && document.visibilityState === 'visible' && navigator.onLine && !registroSmsEnCurso) { if (currentSection === 'operaciones' && opTab === 'pendientes') cargarSmsPendientes(); else if (currentSection === 'inicio') actualizarAvisoSms(); } }, 45000);
         $('smsBpa').addEventListener('input', limpiarAnalisisSmsBpa);
         $('analizarSmsBpa').addEventListener('click', revisarSmsBpa);
         $('usarSmsBpa').addEventListener('click', usarDatosSmsBpa);
