@@ -2034,12 +2034,6 @@
         <div class="form-group"><label for="notaOperacion">Nota privada</label><textarea id="notaOperacion" rows="4" maxlength="1000"></textarea></div>
         <div class="modal-actions"><button type="button" class="btn-modal-cancel" id="cancelarNotaOperacion">Cancelar</button><button type="button" class="btn-modal-save" id="guardarNotaOperacion">Guardar nota</button></div>
     </div></div>
-    <div class="modal-overlay" id="modalVistaMensaje" role="dialog" aria-modal="true" aria-labelledby="tituloVistaMensaje"><div class="modal">
-        <h3 id="tituloVistaMensaje">Revisar antes de copiar</h3>
-        <p class="hint">Puede contener datos bancarios privados. El SMS original no se modifica y el mensaje no confirma la acreditación.</p>
-        <div class="preview-box" id="textoVistaMensaje"></div>
-        <div class="modal-actions"><button type="button" class="btn-modal-cancel" id="cancelarVistaMensaje">Cancelar</button><button type="button" class="btn-modal-save" id="confirmarVistaMensaje">Copiar mensaje</button></div>
-    </div></div>
     <div class="modal-overlay" id="modalEstadoSync" role="dialog" aria-modal="true" aria-labelledby="tituloEstadoSync"><div class="modal">
         <h3 id="tituloEstadoSync">Estado de sincronización</h3><p id="detalleEstadoSync" class="preview-box"></p>
         <div class="modal-actions"><button type="button" class="btn-modal-cancel" id="cerrarEstadoSync">Cerrar</button><button type="button" class="btn-modal-save" id="accionEstadoSync">Ir a respaldo y datos</button></div>
@@ -2244,6 +2238,13 @@
                 <p class="hint">Comprobantes recibidos en tu cuenta. El SMS no verifica la acreditación. Revisá cada movimiento y elegí el cliente antes de afectar su saldo.</p>
                 <button type="button" id="cargarSmsPendientes" class="btn-small btn-secondary">Actualizar pendientes</button>
                 <p id="estadoSmsPendientes" class="hint" role="status">Pulsa actualizar para consultar.</p>
+                <div class="sms-card" id="asignacionSmsOrden">
+                    <strong>Asignar por orden</strong>
+                    <p class="hint">Elegí un cliente una sola vez. Cada pulsación registra el siguiente comprobante en orden de llegada a Gestor (el más antiguo primero, no necesariamente la fecha del SMS) y descuenta su saldo. Detenete cuando el siguiente sea de otro cliente; Gestor no identifica al cliente automáticamente. Los filtros de la lista no cambian este orden.</p>
+                    <div class="form-group"><label for="clienteSmsOrden">Cliente para los siguientes comprobantes</label><select id="clienteSmsOrden"><option value="">Elegir cliente</option></select></div>
+                    <p id="siguienteSmsOrden" class="sms-detail" role="status" aria-live="polite">Actualizá los pendientes para ver el siguiente.</p>
+                    <button type="button" id="asignarSmsOrden" class="btn-small btn-primary" disabled>Asignar siguiente</button>
+                </div>
                 <div class="campos-dobles">
                     <div class="form-group"><label for="filtroSmsFecha">Fecha del comprobante</label><input type="date" id="filtroSmsFecha"></div>
                     <div class="form-group"><label for="filtroSmsTipo">Tipo</label><select id="filtroSmsTipo"><option value="todos">Todos</option><option value="tarjeta">Tarjeta</option><option value="monedero">Monedero</option></select></div>
@@ -3312,6 +3313,7 @@
             username: (user.user_metadata && user.user_metadata.username) || (user.email || '').split('@')[0] || 'Usuario'
         };
         aplicarPayload({}); // limpiar datos del usuario anterior
+        solicitudSms++; smsPendientes=[]; consultaSmsVigente=false; ordenSmsBloqueado=false; $('clienteSmsOrden').value=''; $('listaSmsPendientes').replaceChildren(); renderAsignacionSmsOrden();
         $('usuarioBadge').textContent = '👤 ' + usuarioActual.username;
         $('cargandoDatos').style.display = 'grid';
         ocultarAuth();
@@ -3331,7 +3333,7 @@
     async function salirDeApp() {
         reiniciarSaldoTarjeta();
         solicitudAvisoSms++; $('textoAvisoSms').textContent = 'Consultá los comprobantes BPA pendientes.';
-        solicitudSms++; solicitudSeguimientoSms++; smsPendientes = []; $('listaSmsPendientes').replaceChildren(); $('estadoSmsPendientes').textContent = 'Pulsa actualizar para consultar.';
+        solicitudSms++; solicitudSeguimientoSms++; smsPendientes = []; consultaSmsVigente=false; ordenSmsBloqueado=false; $('clienteSmsOrden').value=''; $('listaSmsPendientes').replaceChildren(); renderAsignacionSmsOrden(); $('estadoSmsPendientes').textContent = 'Pulsa actualizar para consultar.';
         $('referenciaSeguimientoSms').value = ''; $('resultadoSeguimientoSms').textContent = ''; $('filtroSmsFecha').value = ''; $('filtroSmsTipo').value = 'todos'; $('filtroSmsBusqueda').value = ''; $('resultadoFiltroSms').textContent = '';
         $('smsBpa').value = ''; limpiarAnalisisSmsBpa();
         cerrarAccesoCliente(); cerrarRevisarSms(); cerrarVistaMensaje(); cerrarNotaOperacion(); cerrarRespaldo(); cerrarFicha(); cerrarImportacion(); $('modalEstadoSync').classList.remove('open'); $('listaCopias').replaceChildren(); $('listaCopiasLocales').replaceChildren(); mostrandoArchivados = false;
@@ -4374,6 +4376,7 @@
         return tarjetaEnmascaradaValida(tarjeta, ultimos) ? tarjeta : null;
     }
     let smsPendientes = [], solicitudSms = 0, solicitudSeguimientoSms = 0, solicitudAvisoSms = 0, registroSmsEnCurso = false;
+    let consultaSmsVigente = false, ordenSmsBloqueado = false;
     async function actualizarAvisoSms() {
         if (!usuarioActual || !sb) return;
         const usuarioId = usuarioActual.id, solicitud = ++solicitudAvisoSms;
@@ -4409,11 +4412,12 @@
         }
     }
     async function cargarSmsPendientes() {
-        if (!sb || !usuarioActual) return;
+        if (!sb || !usuarioActual || registroSmsEnCurso) return;
         const id = usuarioActual.id, solicitud = ++solicitudSms;
+        consultaSmsVigente=false; renderAsignacionSmsOrden();
         $('estadoSmsPendientes').textContent = 'Consultando pendientes…';
         try {
-            const {data, error} = await sb.from('gestor_sms_bpa').select('id,fecha,monto,destino,estado,referencia,tipo,fecha_fuente,destino_completo,id_monedero,texto_original').eq('user_id',id).eq('estado','pendiente').order('created_at', {ascending:true}).limit(200);
+            const {data, error} = await sb.from('gestor_sms_bpa').select('id,fecha,monto,destino,estado,referencia,tipo,fecha_fuente,destino_completo,id_monedero,texto_original').eq('user_id',id).eq('estado','pendiente').order('created_at', {ascending:true}).order('id', {ascending:true}).limit(200);
             if (error) throw error;
             if (!usuarioActual || usuarioActual.id !== id || solicitud !== solicitudSms) return;
             // El original no se agrega al estado financiero ni a los respaldos locales.
@@ -4421,14 +4425,43 @@
                 ...item, beneficiario_enmascarado: item.tipo !== 'monedero' ? beneficiarioEnmascaradoSms(texto_original, item.destino) : null
             })) : [];
             const cambios = JSON.stringify(nuevos) !== JSON.stringify(smsPendientes);
-            smsPendientes = nuevos;
+            smsPendientes = nuevos; consultaSmsVigente=true;
             if (cambios || !$('listaSmsPendientes').children.length) renderSmsPendientes();
-            else $('estadoSmsPendientes').textContent = 'Pendientes: ' + smsPendientes.length;
+            else { $('estadoSmsPendientes').textContent = 'Pendientes: ' + smsPendientes.length; renderAsignacionSmsOrden(); }
         } catch (_) {
-            if (usuarioActual && usuarioActual.id === id && solicitud === solicitudSms) $('estadoSmsPendientes').textContent = 'No se pudieron actualizar los comprobantes. La lista visible podría estar desactualizada; revisá la conexión e intentá de nuevo.';
+            if (usuarioActual && usuarioActual.id === id && solicitud === solicitudSms) { consultaSmsVigente=false; renderAsignacionSmsOrden(); $('estadoSmsPendientes').textContent = 'No se pudieron actualizar los comprobantes. La lista visible podría estar desactualizada; revisá la conexión e intentá de nuevo.'; }
         }
     }
+    function renderAsignacionSmsOrden() {
+        const select=$('clienteSmsOrden'), elegido=select.value;
+        const clientes=state.clientes.filter(c=>!c.archivado).sort((a,b)=>Number(!!b.favorito)-Number(!!a.favorito));
+        const firma=JSON.stringify(clientes.map(c=>[c.id,c.nombre,!!c.favorito]));
+        if (select.dataset.firma!==firma) {
+            select.replaceChildren(); const inicial=document.createElement('option'); inicial.value=''; inicial.textContent='Elegir cliente'; select.append(inicial);
+            clientes.forEach(c=>{ const o=document.createElement('option'); o.value=c.id; o.textContent=(c.favorito?'★ ':'')+c.nombre; select.append(o); });
+            select.value=elegido; select.dataset.firma=firma;
+        }
+        const siguiente=smsPendientes[0], cliente=getCliente(select.value), texto=$('siguienteSmsOrden');
+        select.disabled=registroSmsEnCurso;
+        $('asignarSmsOrden').disabled=!consultaSmsVigente || ordenSmsBloqueado || registroSmsEnCurso || !siguiente || !cliente || cliente.archivado;
+        if (ordenSmsBloqueado) texto.textContent='No se pudo confirmar una asignación. Recargá la aplicación para sincronizar y revisar qué se registró antes de continuar.';
+        else if (!consultaSmsVigente) texto.textContent='Actualizá los pendientes para comprobar el siguiente.';
+        else if (!siguiente) texto.textContent='No hay comprobantes pendientes.';
+        else {
+            const monto=Number(siguiente.monto), tipo=siguiente.tipo==='monedero'?'Recarga de monedero':'Transferencia';
+            texto.textContent='Siguiente: '+tipo+' · '+(Number.isFinite(monto)?monto.toFixed(2):'importe no disponible')+' CUP · '+String(siguiente.fecha)+' · '+(siguiente.beneficiario_enmascarado?'beneficiario '+siguiente.beneficiario_enmascarado:'destino terminado en '+String(siguiente.destino))+(siguiente.referencia?' · Transacción: '+siguiente.referencia:'')+(siguiente.id_monedero?' · Id Monedero: '+siguiente.id_monedero:'')+(cliente?' · Cliente: '+cliente.nombre:' · Elegí un cliente');
+        }
+    }
+    function asignarSiguienteSms() {
+        if (registroSmsEnCurso || !consultaSmsVigente || ordenSmsBloqueado || !smsPendientes.length) return;
+        const item=smsPendientes[0], cliente=getCliente($('clienteSmsOrden').value);
+        if (!cliente || cliente.archivado) { showToast('Seleccioná un cliente activo.', 'error'); return; }
+        const duplicado=state.transferencias.some(t=>Number(t.monto)===Number(item.monto) && fechaLocalISO(t.fecha)===item.fecha);
+        if (duplicado && !confirm('Hay una transferencia del mismo importe y fecha. Podría estar duplicada. ¿Registrar este comprobante para '+cliente.nombre+'?')) return;
+        registrarSmsPendiente(item,cliente.id,$('asignarSmsOrden'),true);
+    }
     function renderSmsPendientes() {
+        renderAsignacionSmsOrden();
         const cont = $('listaSmsPendientes');
         const seleccion = new Map([...cont.querySelectorAll('select[data-sms-id]')].map(el => [el.dataset.smsId, el.value]));
         cont.replaceChildren();
@@ -4491,23 +4524,25 @@
             state.transferencias.push({id:opId,clienteId,monto,saldoAntes:cliente.saldo || 0,fecha:new Date(item.fecha+'T00:00:00').getTime(),numeroOp:obtenerSiguienteNumeroOperacion(),tipoDestino:item.tipo === 'monedero' ? 'monedero' : 'tarjeta',numeroDestino:item.tipo === 'monedero' ? item.destino_completo : (tarjetaEnmascaradaValida(item.beneficiario_enmascarado, item.destino) ? item.beneficiario_enmascarado : '••••'+item.destino),banco:'BPA',prestamoAutomatico:true,smsBpaId:item.id,referenciaBpa:item.referencia || null,idMonederoBpa:item.id_monedero || null,fechaFuenteBpa:item.fecha_fuente || 'sms'});
             recalcularSaldos(iniciales,[clienteId]); payload = JSON.parse(serializeState());
         } finally { aplicarPayload(JSON.parse(original)); }
-        registroSmsEnCurso = true; boton.disabled = true; suppressRealtime = true;
+        solicitudSms++; registroSmsEnCurso = true; boton.disabled = true; suppressRealtime = true; renderAsignacionSmsOrden();
+        let refrescarPendientes=false;
         try {
             const {data,error} = await sb.rpc('gestor_registrar_sms_bpa',{p_id:item.id,p_revision:rev,p_payload:payload,p_operacion_id:opId});
             if (!usuarioActual || usuarioActual.id !== userId) return;
             if (error) throw error;
             if (!data || !data.ok) {
+                ordenSmsBloqueado=true;
                 if (data && data.error === 'conflicto') mostrarConflicto();
-                else showToast('El comprobante ya fue procesado o no está disponible. Actualizá la lista.', 'error');
+                else showToast('El comprobante ya fue procesado o no está disponible. Recargá la aplicación para revisar el estado.', 'error');
                 return;
             }
-            if (serializeState() !== original || revisionBase !== rev || pendingPush || hayConflicto) { mostrarConflicto(); return; }
+            if (serializeState() !== original || revisionBase !== rev || pendingPush || hayConflicto) { ordenSmsBloqueado=true; mostrarConflicto(); return; }
             revisionBase = data.revision; revisionConocida = true; aplicarPayload(payload); saveLocal(); confirmarSyncFinanciera(); setSync('saved'); refresh();
-            smsPendientes = smsPendientes.filter(x => x.id !== item.id); renderSmsPendientes(); actualizarAvisoSms();
+            smsPendientes = smsPendientes.filter(x => x.id !== item.id); consultaSmsVigente=false; refrescarPendientes=true; renderSmsPendientes(); actualizarAvisoSms();
             showToast('Transferencia registrada para ' + cliente.nombre, 'success');
         } catch (_) {
-            if (usuarioActual && usuarioActual.id === userId) { showToast('No se pudo confirmar el resultado. Sincronizá y actualizá la bandeja antes de reintentar.', 'error'); setSync('error'); }
-        } finally { suppressRealtime = false; registroSmsEnCurso = false; boton.disabled = false; }
+            if (usuarioActual && usuarioActual.id === userId) { ordenSmsBloqueado=true; showToast('No se pudo confirmar el resultado. Recargá la aplicación y comprobá lo registrado antes de continuar.', 'error'); setSync('error'); }
+        } finally { suppressRealtime = false; registroSmsEnCurso = false; boton.disabled = false; renderAsignacionSmsOrden(); if (refrescarPendientes && usuarioActual && usuarioActual.id===userId) cargarSmsPendientes(); }
     }
 
     function registrarTransferencia() {
@@ -5281,26 +5316,15 @@
         const separador = copia.endsWith('\n') ? '' : (copia.includes('\r\n') ? '\r\n' : '\n');
         return copia + separador + '(Saldo de Gestor)';
     }
-    let vistaMensaje = null, focoVistaMensaje = null, solicitudVistaMensaje = 0;
-    function cerrarVistaMensaje() {
-        solicitudVistaMensaje++; vistaMensaje = null; $('textoVistaMensaje').textContent = '';
-        const abierta = $('modalVistaMensaje').classList.contains('open'); $('modalVistaMensaje').classList.remove('open');
-        if (abierta && focoVistaMensaje && focoVistaMensaje.isConnected) focoVistaMensaje.focus(); focoVistaMensaje = null;
-    }
-    function abrirVistaMensaje(texto, id, usuario, version, clienteNombre) {
-        if (!usuarioActual || usuarioActual.id !== usuario) return;
-        focoVistaMensaje = document.activeElement;
-        vistaMensaje = {texto, id, usuario, version, clienteNombre}; $('textoVistaMensaje').textContent = texto;
-        $('modalVistaMensaje').classList.add('open'); $('cancelarVistaMensaje').focus();
-    }
-    async function confirmarVistaMensaje() {
-        const vista = vistaMensaje;
-        if (!vista || !usuarioActual || usuarioActual.id !== vista.usuario || JSON.stringify(state.transferencias.find(t => t.id === vista.id)) !== vista.version || !getCliente(JSON.parse(vista.version).clienteId) || getCliente(JSON.parse(vista.version).clienteId).nombre !== vista.clienteNombre) { cerrarVistaMensaje(); showToast('La operación cambió; revisá el mensaje nuevamente.', 'error'); return; }
-        cerrarVistaMensaje();
+    let solicitudVistaMensaje = 0;
+    function cerrarVistaMensaje() { solicitudVistaMensaje++; }
+    async function copiarMensajeDirecto(texto,id,usuario,version,clienteNombre,solicitud) {
+        const vigente=()=>usuarioActual && usuarioActual.id===usuario && solicitud===solicitudVistaMensaje && JSON.stringify(state.transferencias.find(t=>t.id===id))===version && getCliente(JSON.parse(version).clienteId)?.nombre===clienteNombre;
+        if (!vigente()) { showToast('La operación cambió. Volvé a intentar.', 'error'); return; }
         if (navigator.clipboard && navigator.clipboard.writeText) {
-            try { await navigator.clipboard.writeText(vista.texto); showToast('Mensaje copiado.', 'success'); }
-            catch (_) { if (usuarioActual && usuarioActual.id === vista.usuario && JSON.stringify(state.transferencias.find(t => t.id === vista.id)) === vista.version) copiarConFallback(vista.texto); }
-        } else copiarConFallback(vista.texto);
+            try { await navigator.clipboard.writeText(texto); if (vigente()) showToast('Mensaje copiado. Puede contener datos bancarios privados.', 'success'); }
+            catch (_) { if (vigente()) copiarConFallback(texto); }
+        } else if (vigente()) copiarConFallback(texto);
     }
     let notaOperacionPendiente = null, focoNotaOperacion = null;
     function cerrarNotaOperacion() {
@@ -5329,7 +5353,7 @@
         if (!t) { showToast('Transferencia no encontrada.', 'error'); return; }
         const cliente = getCliente(t.clienteId);
         if (!cliente) { showToast('Cliente no encontrado.', 'error'); return; }
-        const sesionId = usuarioActual && usuarioActual.id, version = JSON.stringify(t);
+        const sesionId = usuarioActual && usuarioActual.id, version = JSON.stringify(t), clienteNombre=cliente.nombre;
         let ref = t.referenciaBpa || null, monedero = t.idMonederoBpa || null;
         // El original permanece en la bandeja aislada por cuenta, no en el snapshot ni en copias locales.
         if (t.smsBpaId && sb && sesionId) {
@@ -5345,7 +5369,7 @@
                     try { adaptado = adaptarSaldoSms(data.texto_original, actual); }
                     catch (e) { showToast(e.message, 'error'); return; }
                     if (JSON.stringify(actual) !== version) { showToast('La operación cambió. Volvé a intentar.', 'error'); return; }
-                    abrirVistaMensaje(adaptado, id, sesionId, version, cliente.nombre);
+                    await copiarMensajeDirecto(adaptado, id, sesionId, version, clienteNombre, solicitud);
                     return;
                 }
                 if (!confirm('No se guardó el SMS original. Para el formato BPA, importalo en la app y sincronizá. ¿Querés copiar un resumen interno en su lugar?')) return;
@@ -5372,7 +5396,7 @@
         lineas.push('Los datos de Gestor pueden haber sido editados. Verificá la operación y acreditación en el banco.');
         const resumen = lineas.join('\n');
         if (JSON.stringify(state.transferencias.find(x => x.id === id)) !== version) { showToast('La operación cambió. Volvé a intentar.', 'error'); return; }
-        abrirVistaMensaje(resumen, id, sesionId, version, cliente.nombre);
+        await copiarMensajeDirecto(resumen, id, sesionId, version, clienteNombre, solicitud);
     }
 
     function copiarConFallback(texto) {
@@ -5384,7 +5408,7 @@
         textarea.select();
         try {
             if (!document.execCommand('copy')) throw new Error('No se pudo copiar');
-            showToast('✅ Mensaje copiado al portapapeles', 'success');
+            showToast('Mensaje copiado. Puede contener datos bancarios privados.', 'success');
         } catch (err) {
             showToast('❌ Error al copiar. Copia manualmente.', 'error');
             mostrarMensajeManual(texto);
@@ -6075,6 +6099,8 @@
         $('limpiarSaldoTarjeta').addEventListener('click', reiniciarSaldoTarjeta);
         ['filtroSmsFecha','filtroSmsTipo','filtroSmsBusqueda'].forEach(id => $(id).addEventListener(id === 'filtroSmsBusqueda' ? 'input' : 'change', renderSmsPendientes));
         $('cargarSmsPendientes').addEventListener('click', cargarSmsPendientes);
+        $('clienteSmsOrden').addEventListener('change', renderAsignacionSmsOrden);
+        $('asignarSmsOrden').addEventListener('click', asignarSiguienteSms);
         $('buscarSeguimientoSms').addEventListener('click', consultarSeguimientoSms);
         $('referenciaSeguimientoSms').addEventListener('input', () => { solicitudSeguimientoSms++; $('resultadoSeguimientoSms').textContent = ''; });
         setupEnter('referenciaSeguimientoSms','buscarSeguimientoSms');
@@ -6205,7 +6231,7 @@
             if (this.files && this.files[0]) importarJSON(this.files[0]);
             this.value = '';
         });
-        ['modalFicha','modalEstadoSync','modalImportacion','modalNotaOperacion','modalVistaMensaje','modalRevisarSms','modalAccesoCliente'].forEach(id => $(id).addEventListener('keydown', e => {
+        ['modalFicha','modalEstadoSync','modalImportacion','modalNotaOperacion','modalRevisarSms','modalAccesoCliente'].forEach(id => $(id).addEventListener('keydown', e => {
             if (e.key !== 'Tab') return;
             const controls = [...$(id).querySelectorAll('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), summary')].filter(el => { const detalle = el.closest('details'); return !el.closest('[hidden]') && (!detalle || detalle.open || el.tagName === 'SUMMARY'); });
             if (!controls.length) return;
@@ -6225,9 +6251,6 @@
         $('cancelarNotaOperacion').addEventListener('click', cerrarNotaOperacion);
         $('guardarNotaOperacion').addEventListener('click', guardarNotaOperacion);
         $('modalNotaOperacion').addEventListener('click', e => { if (e.target === $('modalNotaOperacion')) cerrarNotaOperacion(); });
-        $('cancelarVistaMensaje').addEventListener('click', cerrarVistaMensaje);
-        $('confirmarVistaMensaje').addEventListener('click', confirmarVistaMensaje);
-        $('modalVistaMensaje').addEventListener('click', e => { if (e.target === $('modalVistaMensaje')) cerrarVistaMensaje(); });
         $('cancelarImportacion').addEventListener('click', cerrarImportacion);
         $('confirmarImportacion').addEventListener('click', confirmarImportacion);
         $('modalImportacion').addEventListener('click', e => { if (e.target === $('modalImportacion')) cerrarImportacion(); });
@@ -6292,7 +6315,6 @@
                 if ($('modalInstalacion').classList.contains('open')) { cerrarInstalacion(); return; }
                 if ($('modalAccesoCliente').classList.contains('open')) { cerrarAccesoCliente(); return; }
                 if ($('modalRevisarSms').classList.contains('open')) { cerrarRevisarSms(); return; }
-                if ($('modalVistaMensaje').classList.contains('open')) { cerrarVistaMensaje(); return; }
                 if ($('modalNotaOperacion').classList.contains('open')) { cerrarNotaOperacion(); return; }
                 if ($('modalFicha').classList.contains('open')) cerrarFicha();
                 $('modalEstadoSync').classList.remove('open');
