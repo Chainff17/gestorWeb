@@ -2247,8 +2247,8 @@
                     <p id="siguienteSmsOrden" class="sms-detail" role="status" aria-live="polite">Actualizá los pendientes para ver el siguiente.</p>
                     <button type="button" id="asignarSmsOrden" class="btn-small btn-primary" disabled>Asignar siguiente</button>
                 </div>
-                <details id="detallesListaSms" class="sms-review" style="margin-top:14px">
-                  <summary>Ver lista y filtros</summary>
+                <details id="detallesListaSms" class="sms-review" style="margin-top:14px" open>
+                  <summary>Lista de pendientes y filtros</summary>
                   <p class="hint">La asignación por orden usa toda la bandeja, aunque la lista esté filtrada. La llegada a Gestor no siempre coincide con la fecha del SMS.</p>
                   <div class="campos-dobles">
                     <div class="form-group"><label for="filtroSmsFecha">Fecha del comprobante</label><input type="date" id="filtroSmsFecha"></div>
@@ -2295,7 +2295,7 @@
                 <div style="background:var(--bg-card-alt); padding:8px; border-radius:var(--radius-sm); margin:6px 0; text-align:center; font-weight:500; font-size:0.9rem;">
                     <span id="recibirSaldoActualizado">Saldo actual: $0.00</span>
                 </div>
-                <p id="avisoDuplicadoRecibo" class="hint" role="status" hidden></p>
+                <p class="hint">En recibos no se comprueban duplicados bancarios porque no se registran el número de transacción y el beneficiario.</p>
                 <div style="display:flex; gap:6px; margin-top:4px;">
                     <button class="btn-primary" id="btnRegistrarRecibo" style="flex:1;">Registrar Recibo</button>
                     <button class="btn-small btn-secondary" id="btnDictarMontoRecibo" title="Dictar monto" style="font-size:1.2rem; padding:8px 12px;">🎤</button>
@@ -2330,6 +2330,11 @@
                     </div>
                     <div class="hint" id="hintNumeroDestino">Ingresa el número de tarjeta o monedero</div>
                     <div id="tipoDetectado" class="badge-detectado" style="display:none;"></div>
+                </div>
+                <div class="form-group">
+                    <label for="referenciaTransferencia">Número de transacción (opcional)</label>
+                    <input type="text" id="referenciaTransferencia" maxlength="80" autocomplete="off" placeholder="Número o referencia del comprobante">
+                    <p class="hint">Para comparar posibles duplicados se necesitan fecha, monto, número de transacción y beneficiario.</p>
                 </div>
                 <div class="form-group">
                     <label>Monto a transferir</label>
@@ -3318,6 +3323,7 @@
             email: user.email || '',
             username: (user.user_metadata && user.user_metadata.username) || (user.email || '').split('@')[0] || 'Usuario'
         };
+        $('referenciaTransferencia').value='';
         aplicarPayload({}); // limpiar datos del usuario anterior
         solicitudSms++; smsPendientes=[]; consultaSmsVigente=false; ordenSmsBloqueado=false; $('clienteSmsOrden').value=''; $('listaSmsPendientes').replaceChildren(); renderAsignacionSmsOrden();
         $('usuarioBadge').textContent = '👤 ' + usuarioActual.username;
@@ -3341,7 +3347,7 @@
         solicitudAvisoSms++; $('textoAvisoSms').textContent = 'Consultá los comprobantes BPA pendientes.';
         solicitudSms++; solicitudSeguimientoSms++; smsPendientes = []; consultaSmsVigente=false; ordenSmsBloqueado=false; $('clienteSmsOrden').value=''; $('listaSmsPendientes').replaceChildren(); renderAsignacionSmsOrden(); $('estadoSmsPendientes').textContent = 'Pulsa actualizar para consultar.';
         $('referenciaSeguimientoSms').value = ''; $('resultadoSeguimientoSms').textContent = ''; $('filtroSmsFecha').value = ''; $('filtroSmsTipo').value = 'todos'; $('filtroSmsBusqueda').value = ''; $('resultadoFiltroSms').textContent = '';
-        $('smsBpa').value = ''; limpiarAnalisisSmsBpa();
+        $('smsBpa').value = ''; $('referenciaTransferencia').value=''; limpiarAnalisisSmsBpa();
         cerrarAccesoCliente(); cerrarRevisarSms(); cerrarVistaMensaje(); cerrarNotaOperacion(); cerrarRespaldo(); cerrarFicha(); cerrarImportacion(); $('modalEstadoSync').classList.remove('open'); $('listaCopias').replaceChildren(); $('listaCopiasLocales').replaceChildren(); mostrandoArchivados = false;
         preferenciasActuales = null; preferenciasPendientes = false; versionPreferencias++;
         clearInterval(tasasTimer); tasasTimer = null; tasasActuales = null; solicitudTasas++;
@@ -4173,20 +4179,38 @@
         }
     }
 
+    // Una coincidencia requiere todos los datos. Una tarjeta enmascarada compara
+    // solo los primeros y últimos cuatro dígitos visibles, no prueba identidad.
+    function compararBeneficiarios(tipoA, numeroA, tipoB, numeroB) {
+        if (tipoA !== tipoB || typeof numeroA !== 'string' || typeof numeroB !== 'string') return false;
+        const limpiar = n => n.replace(/[\s+()-]/g,'').toUpperCase();
+        const a=limpiar(numeroA), b=limpiar(numeroB);
+        if (tipoA === 'monedero') {
+            const telefono = n => /^(?:53)?[0-9]{8}$/.test(n) ? n.slice(-8) : null;
+            const x=telefono(a), y=telefono(b); return !!x && x===y;
+        }
+        if (tipoA !== 'tarjeta') return false;
+        const tarjeta = n => /^\d{16}$/.test(n) ? {completa:n,visible:n.slice(0,4)+n.slice(-4)} : /^\d{4}[X*]{8}\d{4}$/.test(n) ? {completa:null,visible:n.slice(0,4)+n.slice(-4)} : null;
+        const x=tarjeta(a), y=tarjeta(b);
+        if (!x || !y) return false;
+        return x.completa && y.completa ? x.completa===y.completa : x.visible===y.visible;
+    }
+    function operacionSimilarBancaria(op, candidato) {
+        if (!op || !candidato || !numeroFinancieroValido(op.monto) || !numeroFinancieroValido(candidato.monto) || Number(op.monto)<=0 || Number(candidato.monto)<=0 || Number(op.monto)!==Number(candidato.monto)) return false;
+        const referencia = v => typeof v==='string' && /^[A-Za-z0-9-]{1,80}$/.test(v.trim()) ? v.trim() : null;
+        const r1=referencia(op.referenciaBpa), r2=referencia(candidato.referencia);
+        if (!r1 || !r2 || r1!==r2 || !/^\d{4}-\d{2}-\d{2}$/.test(candidato.fecha || '') || !numeroFinancieroValido(op.fecha) || fechaLocalISO(Number(op.fecha))!==candidato.fecha) return false;
+        return compararBeneficiarios(op.tipoDestino,op.numeroDestino,candidato.tipo,candidato.beneficiario);
+    }
+    function datosSimilaresSms(item) {
+        const tipo=item.tipo==='monedero'?'monedero':item.tipo==='tarjeta'?'tarjeta':null;
+        return {tipo,monto:item.monto,fecha:item.fecha,referencia:item.referencia,beneficiario:tipo==='monedero'?item.destino_completo:item.beneficiario_enmascarado};
+    }
     function actualizarAvisosDuplicados() {
-        const comprobar = (tipo) => {
-            const recibo = tipo === 'recibo';
-            const id = val(recibo ? 'recibirCliente' : 'transferirCliente');
-            const monto = Number(val(recibo ? 'recibirMonto' : 'transferirMonto'));
-            const fecha = val(recibo ? 'recibirFecha' : 'transferirFecha') || hoyISO();
-            const destino = $('numeroDestino').dataset.numeroLimpio || '';
-            const lista = recibo ? state.recibos : state.transferencias;
-            const coincide = id && monto > 0 && (recibo || destino) && lista.some(op => op.clienteId === id && Number(op.monto) === monto && fechaLocalISO(op.fecha) === fecha && (recibo || op.numeroDestino === destino));
-            const aviso = $(recibo ? 'avisoDuplicadoRecibo' : 'avisoDuplicadoTransferencia');
-            aviso.hidden = !coincide;
-            aviso.textContent = coincide ? '⚠️ Ya existe una operación similar para este cliente en esa fecha. Podés registrarla igualmente.' : '';
-        };
-        comprobar('recibo'); comprobar('transferencia');
+        const candidato={tipo:$('numeroDestino').dataset.tipoDetectado,beneficiario:$('numeroDestino').dataset.numeroLimpio || '',monto:val('transferirMonto'),fecha:val('transferirFecha') || hoyISO(),referencia:val('referenciaTransferencia')};
+        const coincide=state.transferencias.some(op=>operacionSimilarBancaria(op,candidato));
+        const aviso=$('avisoDuplicadoTransferencia'); aviso.hidden=!coincide;
+        aviso.textContent=coincide?'⚠️ Ya existe una transferencia con la misma fecha, monto, número de transacción y beneficiario visible. Revisala: los números enmascarados no prueban que sea el mismo destino.':' ';
     }
 
     function rangoHoy() {
@@ -4347,8 +4371,8 @@
         const beneficiario = campo('Beneficiario', '[0-9Xx*]{8,24}');
         const ultimos = beneficiario.slice(-4);
         if (!/^\d{4}$/.test(ultimos)) throw new Error('No se pudieron identificar los últimos cuatro dígitos del destino.');
-        campo('Nro\\. Transaccion', '[A-Za-z0-9-]{1,80}');
-        return { monto, fecha: anio + '-' + String(mes).padStart(2, '0') + '-' + String(dia).padStart(2, '0'), ultimos };
+        const referencia = campo('Nro\\. Transaccion', '[A-Za-z0-9-]{1,80}');
+        return { monto, referencia, fecha: anio + '-' + String(mes).padStart(2, '0') + '-' + String(dia).padStart(2, '0'), ultimos };
     }
     let smsBpaAnalizado = null;
     function limpiarAnalisisSmsBpa() {
@@ -4368,10 +4392,11 @@
         if (!smsBpaAnalizado) return;
         $('transferirMonto').value = smsBpaAnalizado.monto.toFixed(2);
         $('transferirFecha').value = smsBpaAnalizado.fecha;
+        $('referenciaTransferencia').value = smsBpaAnalizado.referencia;
         actualizarSaldoRestanteTransferir(); actualizarAvisosDuplicados();
         $('smsBpa').value = '';
         limpiarAnalisisSmsBpa();
-        showToast('Monto y fecha cargados. Revisá el cliente y destino.', 'info');
+        showToast('Monto, fecha y número de transacción cargados. Revisá el cliente y destino.', 'info');
     }
 
     // Extraer solo una tarjeta enmascarada inequívoca del original, nunca completarla.
@@ -4466,8 +4491,8 @@
         if (registroSmsEnCurso || !consultaSmsVigente || ordenSmsBloqueado || !smsPendientes.length) return;
         const item=smsPendientes[0], cliente=getCliente($('clienteSmsOrden').value);
         if (!cliente || cliente.archivado) { showToast('Seleccioná un cliente activo.', 'error'); return; }
-        const duplicado=state.transferencias.some(t=>Number(t.monto)===Number(item.monto) && fechaLocalISO(t.fecha)===item.fecha);
-        if (duplicado && !confirm('Hay una transferencia del mismo importe y fecha. Podría estar duplicada. ¿Registrar este comprobante para '+cliente.nombre+'?')) return;
+        const duplicado=state.transferencias.some(t=>operacionSimilarBancaria(t,datosSimilaresSms(item)));
+        if (duplicado && !confirm('Coinciden la fecha, el monto, el número de transacción y el beneficiario visible con una transferencia. Si está enmascarado, la coincidencia no confirma el destino completo. ¿Registrar este comprobante para '+cliente.nombre+'?')) return;
         registrarSmsPendiente(item,cliente.id,$('asignarSmsOrden'),true);
     }
     function renderSmsPendientes() {
@@ -4518,13 +4543,13 @@
         if (!cliente || cliente.archivado) { showToast('Seleccioná un cliente activo.', 'error'); return; }
         if (!Number.isFinite(monto) || monto <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(item.fecha) || !/^\d{4}$/.test(item.destino) || (item.tipo === 'monedero' && (!/^(?:53)?\d{8}$/.test(item.destino_completo || '') || !/^[A-Za-z0-9-]{1,80}$/.test(item.id_monedero || '')))) { showToast('Comprobante inválido; revisá en el banco.', 'error'); return; }
         if (!navigator.onLine || !revisionConocida || pendingPush || hayConflicto || pushEnCurso || saveTimer) { showToast('Primero sincronizá tus datos para asignar este comprobante.', 'error'); return; }
-        const posibleDuplicado = state.transferencias.some(t => Number(t.monto) === monto && fechaLocalISO(t.fecha) === item.fecha);
+        const posibleDuplicado = state.transferencias.some(t => operacionSimilarBancaria(t,datosSimilaresSms(item)));
         if (!numeroFinancieroValido(cliente.saldo) || !Number.isFinite(Number(cliente.saldo) - monto)) { showToast('El saldo del cliente no es válido; revisalo antes de registrar.', 'error'); return; }
         const avisoSaldo = saldoInicioOculto ? 'Saldos ocultos; mostralos desde Inicio si querés revisarlos.' : 'Saldo actual: ' + formatearMoneda(Number(cliente.saldo)) + ' CUP\nSaldo después: ' + formatearMoneda(Number(cliente.saldo) - monto) + ' CUP';
         if (!confirmado) {
             revisionSmsPendiente = {item, itemVersion:JSON.stringify(item), clienteId, boton, userId:usuarioActual.id, revision:revisionBase, estado:serializeState()};
             focoRevisionSms = boton;
-            $('detalleRevisarSms').textContent = (posibleDuplicado ? '⚠️ Existe una transferencia del mismo importe y fecha. Podría ser un duplicado.\n\n' : '') + 'Cliente: ' + cliente.nombre + '\nImporte: ' + monto.toFixed(2) + ' CUP\n' + avisoSaldo + '\nDestino terminado en: ' + item.destino + '\n\nEl saldo del cliente se reducirá.';
+            $('detalleRevisarSms').textContent = (posibleDuplicado ? '⚠️ Coinciden fecha, monto, número de transacción y beneficiario visible con otra transferencia. Si está enmascarado, la coincidencia no confirma el destino completo.\n\n' : '') + 'Cliente: ' + cliente.nombre + '\nImporte: ' + monto.toFixed(2) + ' CUP\n' + avisoSaldo + '\nDestino terminado en: ' + item.destino + '\n\nEl saldo del cliente se reducirá.';
             $('modalRevisarSms').classList.add('open'); $('cancelarRevisarSms').focus(); return;
         }
         const userId = usuarioActual.id, original = serializeState(), rev = revisionBase, opId = generarId();
@@ -4564,7 +4589,9 @@
         const tipoDetectado = inputNumero.dataset.tipoDetectado || 'desconocido';
         const bancoNombre = inputNumero.dataset.banco || '';
         const bancoColor = inputNumero.dataset.bancoColor || '';
+        const referencia=val('referenciaTransferencia').trim();
 
+        if (referencia && !/^[A-Za-z0-9-]{1,80}$/.test(referencia)) { showToast('El número de transacción solo admite letras, números y guiones.', 'error'); $('referenciaTransferencia').focus(); return; }
         if (!clienteId) { showToast('Selecciona un cliente.', 'error'); return; }
         if (isNaN(monto) || monto <= 0) { showToast('Ingresa un monto válido.', 'error'); return; }
         if (tipoDetectado === 'desconocido' || !numeroLimpio) {
@@ -4593,13 +4620,13 @@
         state.transferencias.push({
             id: generarId(), clienteId, monto, saldoAntes: saldoActual, fecha, numeroOp,
             tipoDestino: tipoDetectado, numeroDestino: numeroLimpio, prestamoAutomatico: true,
-            banco: bancoNombre || null, bancoColor: bancoColor || null
+            banco: bancoNombre || null, bancoColor: bancoColor || null, referenciaBpa: referencia || null
         });
         cliente.saldo = saldoActual - monto;
         renumerar();
         recalcularSaldos(iniciales, [clienteId]);
         persist();
-        $('transferirMonto').value = '';
+        $('transferirMonto').value = ''; $('referenciaTransferencia').value = '';
         inputNumero.value = '';
         inputNumero.dataset.numeroLimpio = '';
         inputNumero.dataset.tipoDetectado = 'desconocido';
@@ -5815,7 +5842,7 @@
                 const registros = filas.map(normalizar);
                 const faltan = ['tipo','cliente','monto','fecha'].filter(c => !(c in registros[0]));
                 if (faltan.length) throw new Error('Faltan columnas: ' + faltan.join(', ') + '.');
-                const nuevos = new Map(), items = [], errores = [], avisos = [], claves = new Set();
+                const nuevos = new Map(), items = [], errores = [];
                 registros.forEach((row, i) => {
                     try {
                         const tipo = String(row.tipo || '').trim().toLowerCase();
@@ -5836,16 +5863,13 @@
                             neto = row.neto == null || row.neto === '' ? monto - comision : Number(row.neto);
                             if (!Number.isFinite(comision) || comision < 0 || comision > monto || !Number.isFinite(neto) || neto < 0 || neto > monto) throw new Error('comisión o neto inválidos');
                         }
-                        const firma = tipo + '|' + key + '|' + monto + '|' + fechaLocalISO(fecha);
-                        const existentes = tipo === 'recibo' ? state.recibos : state.transferencias;
-                        if (claves.has(firma) || existentes.some(op => op.clienteId === cliente.id && Number(op.monto) === monto && fechaLocalISO(op.fecha) === fechaLocalISO(fecha))) avisos.push('Fila ' + (i+2) + ': posible duplicado de ' + nombre);
-                        claves.add(firma); items.push({tipo,clienteId:cliente.id,nombre,monto,fecha,comision,neto});
+                        items.push({tipo,clienteId:cliente.id,nombre,monto,fecha,comision,neto});
                     } catch (err) { errores.push('Fila ' + (i+2) + ': ' + err.message); }
                 });
-                importacionPendiente = {usuario,version,items,nuevos:[...nuevos.values()],errores,avisos};
-                const resumen = filas.length + ' fila(s), ' + items.length + ' válida(s), ' + errores.length + ' con errores y ' + avisos.length + ' posible(s) duplicado(s).\nSe agregarán operaciones nuevas al final; no es una restauración completa (usá JSON para restaurar).';
+                importacionPendiente = {usuario,version,items,nuevos:[...nuevos.values()],errores};
+                const resumen = filas.length + ' fila(s), ' + items.length + ' válida(s), ' + errores.length + ' con errores.\nEsta importación no incluye beneficiario ni número de transacción, por lo que no se pueden comprobar duplicados bancarios; revisá el archivo antes de continuar.\nSe agregarán operaciones nuevas al final; no es una restauración completa (usá JSON para restaurar).';
                 const detalle = items.slice(0,15).map(x => x.tipo + ' · ' + x.nombre + ' · ' + formatearMoneda(x.monto) + ' · ' + formatearFecha(x.fecha));
-                $('detalleImportacion').textContent = resumen + (detalle.length ? '\n\nVista previa:\n' + detalle.join('\n') : '') + (items.length > 15 ? '\n…y ' + (items.length-15) + ' filas más.' : '') + (errores.length ? '\n\nErrores (corregí el archivo antes de importar):\n' + errores.slice(0,20).join('\n') : '') + (avisos.length ? '\n\nAvisos (revisá si son duplicados):\n' + avisos.slice(0,20).join('\n') : '');
+                $('detalleImportacion').textContent = resumen + (detalle.length ? '\n\nVista previa:\n' + detalle.join('\n') : '') + (items.length > 15 ? '\n…y ' + (items.length-15) + ' filas más.' : '') + (errores.length ? '\n\nErrores (corregí el archivo antes de importar):\n' + errores.slice(0,20).join('\n') : '');
                 $('confirmarImportacion').disabled = !!errores.length || !items.length;
                 $('modalImportacion').classList.add('open'); $('cancelarImportacion').focus();
             } catch (err) { showToast('Error al leer el archivo: ' + err.message, 'error'); }
@@ -6103,7 +6127,7 @@
         $('transferirMonto').addEventListener('input', actualizarSaldoRestanteTransferir);
         $('numeroDestino').addEventListener('input', actualizarDetectorNumero);
 
-        ['recibirMonto','transferirMonto','numeroDestino','recibirFecha','transferirFecha','recibirCliente','transferirCliente','destinosRecientes'].forEach(id => { $(id).addEventListener('input', actualizarAvisosDuplicados); $(id).addEventListener('change', actualizarAvisosDuplicados); });
+        ['recibirMonto','transferirMonto','numeroDestino','referenciaTransferencia','recibirFecha','transferirFecha','recibirCliente','transferirCliente','destinosRecientes'].forEach(id => { $(id).addEventListener('input', actualizarAvisosDuplicados); $(id).addEventListener('change', actualizarAvisosDuplicados); });
         $('btnRegistrarRecibo').addEventListener('click', registrarRecibo);
         $('btnRegistrarTransferencia').addEventListener('click', registrarTransferencia);
         $('irPendientesSms').addEventListener('click', () => cambiarSeccion('operaciones', true));
