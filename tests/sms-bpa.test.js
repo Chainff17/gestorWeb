@@ -21,7 +21,7 @@ const review=()=>d.getElementById('analizarSmsBpa').click();
  assert(!d.getElementById('resultadoSmsBpa').textContent.includes('T123TEST'));
  assert.equal(w.localStorage.getItem('gestor_cloud_kpppgkamkglfmjshpnwv_sms-test'),before);
  d.getElementById('usarSmsBpa').click();
- assert.equal(d.getElementById('transferirMonto').value,'50.25'); assert.equal(d.getElementById('transferirFecha').value,'2025-12-02');
+ assert.equal(d.getElementById('transferirMonto').value,'50.25'); assert.equal(d.getElementById('transferirFecha').value,'2025-12-02'); assert.equal(d.getElementById('referenciaTransferencia').value,'T123TEST');
  assert.equal(d.getElementById('smsBpa').value,''); assert.equal(w.localStorage.getItem('gestor_cloud_kpppgkamkglfmjshpnwv_sms-test'),before);
  for(const bad of [sms.replace('completada','rechazada'),sms.replace('2/12/2025','31/2/2025'),sms.replace('50.25 CUP','0.00 CUP'),sms+'\nMonto: 1.00 CUP',sms+'\nMonto: incorrecto',sms.replace('CUP','USD'),sms.replace('T123TEST','')]){set(bad);review();assert(d.getElementById('usarSmsBpa').hidden,`rejected: ${bad}`);}
  set(sms);review();set(sms.replace('50.25','51.25'));assert(d.getElementById('usarSmsBpa').hidden);
