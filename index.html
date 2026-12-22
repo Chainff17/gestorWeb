@@ -4766,11 +4766,50 @@
         if (prev === 'todos' || state.clientes.some(c => c.id === prev)) sel.value = prev;
     }
 
+    // Los saldos se reconstruyen hacia atrás desde los saldos actuales, en
+    // orden de registro, antes de aplicar cualquier filtro o paginación.
+    // No son prueba del saldo bancario ni de saldos históricos no registrados.
+    function saldosHistorial(clienteId) {
+        const general = !clienteId || clienteId === 'todos';
+        const clientes = general ? state.clientes : state.clientes.filter(c => c.id === clienteId);
+        const todos = operacionesCronologicas();
+        const ops = general ? todos : todos.filter(({op}) => op.clienteId === clienteId);
+        const resultado = new Map();
+        if (!general && clientes.length !== 1) return resultado;
+        const ids = new Set(clientes.map(c => c.id));
+        const numeros = new Set(), claves = new Set();
+        if (ids.size !== clientes.length || clientes.some(c => !numeroFinancieroValido(c.saldo))) return resultado;
+        for (const {tipo, op} of ops) {
+            const num = Number(op.numeroOp), clave = tipo + ':' + op.id;
+            const importe = tipo === 'recibo' ? op.neto : op.monto;
+            if (!ids.has(op.clienteId) || !op.id || claves.has(clave) || !Number.isSafeInteger(num) || num <= 0 || numeros.has(num) || !numeroFinancieroValido(importe) || Number(importe) < 0 || (op.ajusteSaldo != null && !numeroFinancieroValido(op.ajusteSaldo))) return new Map();
+            claves.add(clave); numeros.add(num);
+        }
+        let saldo = clientes.reduce((total, c) => total + Number(c.saldo), 0);
+        if (!Number.isFinite(saldo)) return resultado;
+        for (let i = ops.length - 1; i >= 0; i--) {
+            const {tipo, op} = ops[i];
+            resultado.set(tipo + ':' + op.id, saldo);
+            const cambio = (op.ajusteSaldo == null ? 0 : Number(op.ajusteSaldo)) + (tipo === 'recibo' ? Number(op.neto) : -Number(op.monto));
+            saldo -= cambio;
+            if (!Number.isFinite(saldo)) return new Map();
+        }
+        return resultado;
+    }
+    function etiquetaSaldoHistorial() {
+        return val('historialCliente') && val('historialCliente') !== 'todos' ? 'Saldo cliente' : 'Saldo general';
+    }
+    function textoSaldoHistorial(op, ocultar) {
+        if (ocultar && saldoInicioOculto) return '••••••';
+        return Number.isFinite(op.saldoHistorial) ? formatearMoneda(op.saldoHistorial) : 'No disponible';
+    }
+
     function obtenerDatosHistorialFiltrados() {
         const clienteId = val('historialCliente');
         const fechaStr = val('historialFecha');
         const fechaHasta = val('historialFechaHasta');
         const tipo = val('historialTipo');
+        const saldos = saldosHistorial(clienteId);
         let ops = [];
         state.recibos.forEach(r => ops.push({
             id: r.id, tipo: 'recibo', clienteId: r.clienteId, monto: r.monto,
@@ -4782,6 +4821,7 @@
             comision: null, neto: null, fecha: t.fecha, saldoAntes: t.saldoAntes, ajusteSaldo: t.ajusteSaldo, nota: t.nota || '',
             numeroOp: t.numeroOp, banco: t.banco || null, bancoColor: t.bancoColor || null, numeroDestino: t.numeroDestino || '', referenciaBpa: t.referenciaBpa || '', idMonederoBpa: t.idMonederoBpa || ''
         }));
+        ops.forEach(op => { op.saldoHistorial = saldos.get(op.tipo + ':' + op.id); });
         if (clienteId && clienteId !== 'todos') ops = ops.filter(op => op.clienteId === clienteId);
         if (fechaStr) ops = ops.filter(op => op.fecha >= new Date(fechaStr + 'T00:00:00').getTime());
         if (fechaHasta) ops = ops.filter(op => op.fecha <= new Date(fechaHasta + 'T23:59:59.999').getTime());
@@ -4804,7 +4844,7 @@
         const ops = obtenerDatosHistorialFiltrados();
         const recibidos = ops.filter(op => op.tipo === 'recibo').reduce((n, op) => n + (Number(op.monto) || 0), 0);
         const transferidos = ops.filter(op => op.tipo === 'transferencia').reduce((n, op) => n + (Number(op.monto) || 0), 0);
-        $('resumenHistorialFiltrado').textContent = ops.length + (ops.length === 1 ? ' movimiento filtrado · Recibido bruto: ' : ' movimientos filtrados · Recibido bruto: ') + mostrarSaldo(recibidos) + ' · Transferido: ' + mostrarSaldo(transferidos) + '. Los archivos exportados usan estos filtros.';
+        $('resumenHistorialFiltrado').textContent = ops.length + (ops.length === 1 ? ' movimiento filtrado · Recibido bruto: ' : ' movimientos filtrados · Recibido bruto: ') + mostrarSaldo(recibidos) + ' · Transferido: ' + mostrarSaldo(transferidos) + '. Saldos inferidos desde los datos actuales, en orden de registro; pueden no reflejar ajustes históricos sin detalle. Si faltan datos, el saldo figura como no disponible. Los archivos exportados usan estos filtros.';
         const container = $('listaHistorial');
         const mas = $('historialMas');
         if (!container) return;
@@ -4825,10 +4865,11 @@
                 detalle = 'Monto: ' + formatearMoneda(op.monto) + ' · Comisión: ' + formatearMoneda(op.comision) + ' · Neto: ' + formatearMoneda(op.neto);
                 if (Number(op.ajusteSaldo)) detalle += ' · Ajuste previo: ' + formatearMoneda(op.ajusteSaldo);
             } else {
-                detalle = 'Monto: ' + formatearMoneda(op.monto) + ' · Saldo restante: ' + mostrarSaldo((op.saldoAntes || 0) - op.monto);
+                detalle = 'Monto: ' + formatearMoneda(op.monto);
                 if (Number(op.ajusteSaldo)) detalle += ' · Ajuste previo: ' + formatearMoneda(op.ajusteSaldo);
                 if (op.banco) detalle += ' · Banco: <span class="badge-banco ' + esc(op.bancoColor || 'rojo') + '">' + esc(op.banco) + '</span>';
             }
+            detalle += ' · ' + etiquetaSaldoHistorial() + ' después: ' + textoSaldoHistorial(op, true);
             let acciones = '<button class="btn-icono" data-action="share-comprobante" data-id="' + esc(op.id) + '" data-tipo="' + op.tipo + '" title="Compartir comprobante" aria-label="Compartir comprobante">↗️</button>' + '<button class="btn-icono" data-action="pdf-comprobante" data-id="' + esc(op.id) + '" data-tipo="' + op.tipo + '" title="Descargar comprobante PDF" aria-label="Descargar comprobante PDF">📄</button>' + '<button class="btn-icono btn-editar-icono" data-action="edit-op" data-id="' + op.id + '" data-tipo="' + op.tipo + '" title="Editar" aria-label="Editar">✏️</button>';
             acciones += '<button class="btn-icono" data-action="nota-op" data-id="' + esc(op.id) + '" data-tipo="' + op.tipo + '" title="Nota privada" aria-label="Nota privada">📝</button>';
             if (op.tipo === 'transferencia') {
@@ -5519,13 +5560,13 @@
     function exportarCSV() {
         const ops = obtenerDatosHistorialFiltrados();
         if (ops.length === 0) { showToast('No hay datos para exportar.', 'error'); return; }
-        let csv = 'N° Op,Cliente,Tipo,Monto,Comisión,Saldo Restante,Fecha,Banco\n';
+        let csv = 'N° Op,Cliente,Tipo,Monto,Comisión,' + etiquetaSaldoHistorial() + ' inferido,Fecha,Banco\n';
         ops.forEach(op => {
             const cliente = getCliente(op.clienteId);
             const nombre = cliente ? cliente.nombre : 'Eliminado';
             const monto = Number(op.monto).toFixed(2);
             const comision = op.tipo === 'recibo' ? Number(op.comision || 0).toFixed(2) : '—';
-            const saldoRestante = op.tipo === 'transferencia' ? Number((op.saldoAntes || 0) - op.monto).toFixed(2) : '—';
+            const saldoRestante = Number.isFinite(op.saldoHistorial) ? op.saldoHistorial.toFixed(2) : 'No disponible';
             const fecha = new Date(op.fecha).toLocaleDateString('es-ES');
             const banco = op.banco || '';
             csv += op.numeroOp + ',"' + String(nombre).replace(/"/g, '""') + '",' + op.tipo + ',' + monto + ',' + comision + ',' + saldoRestante + ',' + fecha + ',"' + banco + '"\n';
@@ -5547,7 +5588,7 @@
                 'Tipo': op.tipo === 'recibo' ? 'Recibo' : 'Transferencia',
                 'Monto': op.monto,
                 'Comisión': op.tipo === 'recibo' ? op.comision : null,
-                'Saldo Restante': op.tipo === 'transferencia' ? ((op.saldoAntes || 0) - op.monto) : null,
+                [etiquetaSaldoHistorial() + ' inferido']: Number.isFinite(op.saldoHistorial) ? op.saldoHistorial : 'No disponible',
                 'Fecha': new Date(op.fecha).toLocaleDateString('es-ES'),
                 'Banco': op.banco || ''
             };
@@ -5583,13 +5624,13 @@
                 op.tipo === 'recibo' ? 'Recibo' : 'Transferencia',
                 formatearMoneda(op.monto),
                 op.tipo === 'recibo' ? formatearMoneda(op.comision) : '—',
-                op.tipo === 'transferencia' ? formatearMoneda((op.saldoAntes || 0) - op.monto) : '—',
+                textoSaldoHistorial(op, false),
                 new Date(op.fecha).toLocaleDateString('es-ES'),
                 op.banco ? String(op.banco) : ''
             ];
         });
         doc.autoTable({
-            head: [['N° Op', 'Cliente', 'Tipo', 'Monto', 'Comisión', 'Saldo Restante', 'Fecha', 'Banco']],
+            head: [['N° Op', 'Cliente', 'Tipo', 'Monto', 'Comisión', etiquetaSaldoHistorial() + ' inferido', 'Fecha', 'Banco']],
             body: rows,
             startY: 28,
             styles: { fontSize: 7, cellPadding: 2, textColor: '#1a1a2e' },
