@@ -613,6 +613,7 @@
             transform: scale(0.9);
             background: var(--btn-hover);
         }
+        .operacion-card .acciones-botones .btn-whatsapp { font-size:.72rem; font-weight:700; color:var(--primary); }
         .operacion-card .acciones-botones .btn-editar-icono { color: var(--primary); }
         .operacion-card .acciones-botones .btn-copiar-icono { color: var(--success); }
         .operacion-card .acciones-botones .btn-eliminar-icono { color: var(--danger); }
@@ -977,7 +978,7 @@
         .modal .form-group { margin-bottom: 12px; }
         .modal .form-group label { font-size: 0.75rem; font-weight: 600; color: var(--text-secondary); }
         .modal .modal-actions { display: flex; gap: 8px; margin-top: 12px; }
-        .modal .modal-actions button {
+        .modal .modal-actions button, .modal .modal-actions .enlace-modal {
             flex: 1;
             padding: 10px;
             border: none;
@@ -986,6 +987,8 @@
             cursor: pointer;
             transition: var(--transition);
         }
+        .modal .modal-actions .enlace-modal[hidden] { display:none; }
+        .modal .modal-actions .enlace-modal { display:flex; align-items:center; justify-content:center; text-align:center; text-decoration:none; min-height:44px; }
         .modal .modal-actions button:active { transform: scale(0.97); }
         .modal .modal-actions .btn-modal-cancel { background: var(--btn-secondary-bg); color: var(--btn-secondary-text); }
         .modal .modal-actions .btn-modal-save { background: var(--btn-primary-bg); color: var(--btn-primary-text); }
@@ -1660,7 +1663,7 @@
             #authScreen .auth-card .form-group input { min-height:48px; height:auto; font-size:16px; }
             .modal-overlay { padding-left:env(safe-area-inset-left, 0px); padding-right:env(safe-area-inset-right, 0px); }
             .modal { max-height:calc(100vh - 16px - env(safe-area-inset-top, 0px)); max-height:calc(100dvh - 16px - env(safe-area-inset-top, 0px)); padding-bottom:calc(24px + env(safe-area-inset-bottom, 0px)); overscroll-behavior:contain; overflow-wrap:anywhere; }
-            .modal .modal-actions button { min-width:0; line-height:1.3; }
+            .modal .modal-actions button, .modal .modal-actions .enlace-modal { min-width:0; line-height:1.3; }
             .rates-options label { min-height:44px; }
             .modal details summary { min-height:44px; padding:10px 0; line-height:1.4; cursor:pointer; }
             .modal .hint { font-size:.8rem; line-height:1.5; color:var(--text-secondary); }
@@ -1702,6 +1705,7 @@
         #listaClientesResumen .cliente-card .saldo { text-align:right; max-width:42%; overflow-wrap:anywhere; }
         #listaClientesResumen .cliente-card .acciones { border-top:1px solid var(--border-color); padding-top:10px; }
         #listaClientesResumen .cliente-card .acciones button { min-height:40px; }
+        .operaciones-tabs .tab-btn { flex:1 1 120px; overflow-wrap:anywhere; }
         .sms-card { margin:10px 0; padding:15px; border:1px solid var(--wallet-line); border-radius:18px; background:var(--bg-card-alt); overflow-wrap:anywhere; }
         .sms-head { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
         .sms-kind { color:var(--text-secondary); font-size:.72rem; font-weight:700; }
@@ -1950,6 +1954,11 @@
                 <input type="text" id="mcNombre" placeholder="Nombre del cliente">
             </div>
             <div class="form-group">
+                <label for="mcWhatsapp">WhatsApp del cliente (opcional)</label>
+                <input type="tel" id="mcWhatsapp" maxlength="24" autocomplete="off" placeholder="Ej.: +53 5123 4567">
+                <p class="hint">Incluí el código de país y verificá el número con el cliente. Se sincroniza y se incluye en los respaldos.</p>
+            </div>
+            <div class="form-group">
                 <label>Comisión (%)</label>
                 <input type="number" id="mcComision" step="0.1" min="0" inputmode="decimal">
             </div>
@@ -2027,6 +2036,14 @@
         <p id="detalleRevisarSms" class="preview-box modal-review-details"></p>
         <p class="hint">Verificá la acreditación en el banco: el SMS no confirma que el dinero haya llegado.</p>
         <div class="modal-actions"><button type="button" class="btn-modal-cancel" id="cancelarRevisarSms">Cancelar</button><button type="button" class="btn-modal-save" id="confirmarRevisarSms">Asignar y registrar</button></div>
+    </div></div>
+    <div class="modal-overlay" id="modalWhatsapp" role="dialog" aria-modal="true" aria-labelledby="tituloWhatsapp" aria-describedby="avisoWhatsapp"><div class="modal">
+        <h3 id="tituloWhatsapp">Revisar mensaje de WhatsApp</h3>
+        <p id="destinoWhatsapp" class="preview-box modal-review-details"></p>
+        <p id="avisoWhatsapp" class="hint">Verificá el número y el mensaje: podrían contener datos bancarios. Al abrir WhatsApp se compartirán con ese servicio; vos decidís si enviarlo.</p>
+        <p id="estadoWhatsapp" class="hint" role="status" aria-live="polite"></p>
+        <p id="mensajeWhatsapp" class="preview-box modal-review-details"></p>
+        <div class="modal-actions"><button type="button" class="btn-modal-cancel" id="cancelarWhatsapp">Cancelar</button><a id="abrirWhatsapp" class="btn-modal-save enlace-modal" rel="noopener noreferrer" hidden>Abrir WhatsApp</a></div>
     </div></div>
     <div class="modal-overlay" id="modalNotaOperacion" role="dialog" aria-modal="true" aria-labelledby="tituloNotaOperacion"><div class="modal">
         <h3 id="tituloNotaOperacion">Nota de la operación</h3>
@@ -2200,6 +2217,11 @@
                     <input type="text" id="clienteNombre" placeholder="Ej: Juan Pérez" autofocus>
                 </div>
                 <div class="form-group">
+                    <label for="clienteWhatsapp">WhatsApp del cliente (opcional)</label>
+                    <input type="tel" id="clienteWhatsapp" maxlength="24" autocomplete="off" placeholder="Ej.: +53 5123 4567">
+                    <p class="hint">Incluí el código de país y verificá el número con el cliente. Se sincroniza y se incluye en los respaldos.</p>
+                </div>
+                <div class="form-group">
                     <label>Comisión (%)</label>
                     <input type="number" id="clienteComision" step="0.1" min="0" value="1.5" inputmode="decimal">
                 </div>
@@ -2229,10 +2251,11 @@
         <!-- ===== SECCIÓN OPERACIONES ===== -->
         <div id="section-operaciones" class="section">
             <div class="page-heading"><div><span class="section-kicker">MOVIMIENTOS</span><h1>Nueva operación</h1><p>Registrá un recibo o una transferencia.</p></div><span class="page-heading-icon" aria-hidden="true">✳</span></div>
-            <div style="display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap;">
+            <div class="operaciones-tabs" style="display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap;">
                 <button type="button" class="tab-btn active" id="btnMostrarRecibir" aria-pressed="true">📥 Recibir</button>
                 <button type="button" class="tab-btn" id="btnMostrarTransferir" aria-pressed="false">📤 Transferir</button>
                 <button type="button" class="tab-btn" id="btnMostrarPendientes" aria-pressed="false">📨 Pendientes</button>
+                <button type="button" class="tab-btn" id="btnMostrarComprobante" aria-pressed="false">🧾 Registrar comprobante</button>
             </div>
 
             <div class="card" id="bandejaSmsBpa" style="display:none;">
@@ -2265,6 +2288,20 @@
                     <button type="button" id="buscarSeguimientoSms" class="btn-small btn-secondary">Consultar estado</button>
                     <p id="resultadoSeguimientoSms" class="hint" role="status" aria-live="polite"></p>
                 </details>
+            </div>
+
+            <div id="sub-comprobante" class="card" style="display:none;">
+                <h3>🧾 Registrar comprobante</h3>
+                <p class="hint">Pegá el mensaje BPA original cuando no aparezca en Pendientes. Se necesita conexión y datos sincronizados. Revisá la operación en el banco: el texto no confirma la acreditación ni identifica al cliente. No pegues claves, PIN ni códigos de acceso.</p>
+                <div class="form-group"><label for="textoComprobanteManual">Mensaje original</label><textarea id="textoComprobanteManual" rows="6" maxlength="4000" autocomplete="off" placeholder="Pegá el mensaje completo aquí"></textarea></div>
+                <div class="form-group"><label for="clienteComprobanteManual">Cliente al que corresponde</label><select id="clienteComprobanteManual"><option value="">Elegir cliente</option></select></div>
+                <div class="form-group"><label for="fechaComprobanteManual">Fecha de la recarga (solo monedero)</label><input type="date" id="fechaComprobanteManual"><p class="hint">El SMS de recarga no trae fecha: indicá la fecha real. Para tarjetas se usa la fecha del mensaje.</p></div>
+                <p class="hint">El saldo del mensaje pertenece a la tarjeta. Gestor no lo usa para calcular el saldo del cliente. El texto original y el saldo de tarjeta no se guardan; se guardan los datos necesarios del movimiento. Si lo copiás después, será un resumen de Gestor, no el SMS original. Si se interrumpe el proceso, revisá Pendientes y el historial antes de reintentar.</p>
+                <button type="button" class="btn-small btn-secondary" id="revisarComprobanteManual">Revisar comprobante</button>
+                <p id="detalleComprobanteManual" class="sms-detail" role="status" aria-live="polite" style="white-space:pre-line; overflow-wrap:anywhere"></p>
+                <button type="button" class="btn-small btn-primary" id="confirmarComprobanteManual" hidden>Confirmar y registrar</button>
+                <button type="button" class="btn-small btn-secondary" id="whatsappComprobanteManual" hidden>WhatsApp del cliente</button>
+                <button type="button" class="btn-small btn-secondary" id="whatsappGrupoComprobanteManual" hidden>WhatsApp a un grupo</button>
             </div>
 
             <div id="sub-recibir" class="card">
@@ -3243,7 +3280,7 @@
         if (document.visibilityState === 'hidden' && pendingPush) pushCloud();
         if (document.visibilityState === 'visible' && usuarioActual) { if (preferenciasPendientes) enviarPreferencias(); else cargarPreferencias(false); if (currentSection === 'inicio') actualizarAvisoSms(); }
     });
-    window.addEventListener('pagehide', () => { reiniciarSaldoTarjeta(); cerrarRevisarSms(); cerrarVistaMensaje(); cerrarNotaOperacion(); });
+    window.addEventListener('pagehide', () => { reiniciarSaldoTarjeta(); cerrarRevisarSms(); cerrarVistaMensaje(); cerrarWhatsappTransferencia(); cerrarNotaOperacion(); });
     window.addEventListener('beforeunload', () => {
         if (usuarioActual && (pendingPush || saveTimer)) {
             saveLocal();
@@ -3315,7 +3352,7 @@
     async function entrarConSesion(session) {
         const user = session.user;
         if (user.app_metadata && user.app_metadata.gestor_cliente === true) { window.location.assign('./cliente.html'); return; }
-        cerrarRevisarSms(); cerrarVistaMensaje(); cerrarNotaOperacion();
+        cerrarRevisarSms(); cerrarVistaMensaje(); cerrarWhatsappTransferencia(); cerrarNotaOperacion();
         reiniciarSaldoTarjeta();
         solicitudAvisoSms++; $('textoAvisoSms').textContent = 'Consultá los comprobantes BPA pendientes.';
         usuarioActual = {
@@ -3323,7 +3360,7 @@
             email: user.email || '',
             username: (user.user_metadata && user.user_metadata.username) || (user.email || '').split('@')[0] || 'Usuario'
         };
-        $('referenciaTransferencia').value='';
+        $('referenciaTransferencia').value=''; limpiarComprobanteManual(true);
         aplicarPayload({}); // limpiar datos del usuario anterior
         solicitudSms++; smsPendientes=[]; consultaSmsVigente=false; ordenSmsBloqueado=false; $('clienteSmsOrden').value=''; $('listaSmsPendientes').replaceChildren(); renderAsignacionSmsOrden();
         $('usuarioBadge').textContent = '👤 ' + usuarioActual.username;
@@ -3347,8 +3384,8 @@
         solicitudAvisoSms++; $('textoAvisoSms').textContent = 'Consultá los comprobantes BPA pendientes.';
         solicitudSms++; solicitudSeguimientoSms++; smsPendientes = []; consultaSmsVigente=false; ordenSmsBloqueado=false; $('clienteSmsOrden').value=''; $('listaSmsPendientes').replaceChildren(); renderAsignacionSmsOrden(); $('estadoSmsPendientes').textContent = 'Pulsa actualizar para consultar.';
         $('referenciaSeguimientoSms').value = ''; $('resultadoSeguimientoSms').textContent = ''; $('filtroSmsFecha').value = ''; $('filtroSmsTipo').value = 'todos'; $('filtroSmsBusqueda').value = ''; $('resultadoFiltroSms').textContent = '';
-        $('smsBpa').value = ''; $('referenciaTransferencia').value=''; limpiarAnalisisSmsBpa();
-        cerrarAccesoCliente(); cerrarRevisarSms(); cerrarVistaMensaje(); cerrarNotaOperacion(); cerrarRespaldo(); cerrarFicha(); cerrarImportacion(); $('modalEstadoSync').classList.remove('open'); $('listaCopias').replaceChildren(); $('listaCopiasLocales').replaceChildren(); mostrandoArchivados = false;
+        $('smsBpa').value = ''; $('referenciaTransferencia').value=''; limpiarAnalisisSmsBpa(); limpiarComprobanteManual(true);
+        cerrarAccesoCliente(); cerrarRevisarSms(); cerrarVistaMensaje(); cerrarWhatsappTransferencia(); cerrarNotaOperacion(); cerrarRespaldo(); cerrarFicha(); cerrarImportacion(); $('modalEstadoSync').classList.remove('open'); $('listaCopias').replaceChildren(); $('listaCopiasLocales').replaceChildren(); mostrandoArchivados = false;
         preferenciasActuales = null; preferenciasPendientes = false; versionPreferencias++;
         clearInterval(tasasTimer); tasasTimer = null; tasasActuales = null; solicitudTasas++;
         if (realtimeChannel && sb) { sb.removeChannel(realtimeChannel); realtimeChannel = null; }
@@ -3645,7 +3682,7 @@
         const target = $('section-' + section);
         if (!target) return;
         if (currentSection === 'saldo' && section !== 'saldo') reiniciarSaldoTarjeta();
-        if (currentSection !== section) { cerrarAccesoCliente(); cerrarRevisarSms(); cerrarVistaMensaje(); cerrarNotaOperacion(); }
+        if (currentSection !== section) { cerrarAccesoCliente(); cerrarRevisarSms(); cerrarVistaMensaje(); cerrarWhatsappTransferencia(); cerrarNotaOperacion(); }
         currentSection = section;
         cerrarAcciones(false);
         cerrarMenuPerfil();
@@ -3665,7 +3702,7 @@
         if (section === 'operaciones') {
             if (!centrarBandejaSms && opTab === 'pendientes' && usuarioActual) cargarSmsPendientes();
             setTimeout(() => {
-                const target2 = opTab === 'pendientes' ? $('cargarSmsPendientes') : (opTab === 'recibir' ? $('recibirMonto') : $('transferirMonto'));
+                const target2 = opTab === 'pendientes' ? $('cargarSmsPendientes') : opTab === 'comprobante' ? $('textoComprobanteManual') : (opTab === 'recibir' ? $('recibirMonto') : $('transferirMonto'));
                 if (target2 && currentSection === 'operaciones') target2.focus();
             }, 120);
         }
@@ -3696,18 +3733,19 @@
 
     function cambiarPestanaOperaciones(pestana) {
         opTab = pestana;
-        [['btnMostrarRecibir','recibir'],['btnMostrarTransferir','transferir'],['btnMostrarPendientes','pendientes']].forEach(([id,nombre]) => {
+        [['btnMostrarRecibir','recibir'],['btnMostrarTransferir','transferir'],['btnMostrarPendientes','pendientes'],['btnMostrarComprobante','comprobante']].forEach(([id,nombre]) => {
             const activo=pestana===nombre; $(id).classList.toggle('active',activo); $(id).setAttribute('aria-pressed',String(activo));
         });
         $('sub-recibir').style.display = pestana === 'recibir' ? 'block' : 'none';
         $('sub-transferir').style.display = pestana === 'transferir' ? 'block' : 'none';
         $('bandejaSmsBpa').style.display = pestana === 'pendientes' ? 'block' : 'none';
+        $('sub-comprobante').style.display = pestana === 'comprobante' ? 'block' : 'none';
         $('sub-lista-recibos').style.display = pestana === 'recibir' ? 'block' : 'none';
         $('sub-lista-transferencias').style.display = pestana === 'transferir' ? 'block' : 'none';
         refresh();
         if (pestana === 'pendientes' && currentSection === 'operaciones' && usuarioActual) cargarSmsPendientes();
         setTimeout(() => {
-            const t = pestana === 'pendientes' ? $('cargarSmsPendientes') : (pestana === 'recibir' ? $('recibirMonto') : $('transferirMonto'));
+            const t = pestana === 'pendientes' ? $('cargarSmsPendientes') : pestana === 'comprobante' ? $('textoComprobanteManual') : (pestana === 'recibir' ? $('recibirMonto') : $('transferirMonto'));
             if (t && currentSection === 'operaciones' && opTab === pestana) t.focus();
         }, 120);
     }
@@ -3786,14 +3824,14 @@
 
     function actualizarSelectores() {
         const firma = state.clientes.map(c => c.id + '|' + c.nombre + '|' + !!c.archivado + '|' + !!c.favorito).join('¦');
-        const selects = ['recibirCliente', 'transferirCliente', 'historialCliente'];
+        const selects = ['recibirCliente', 'transferirCliente', 'historialCliente', 'clienteComprobanteManual'];
         if (firma !== selectFirma) {
             selectFirma = firma;
             selects.forEach(id => {
                 const sel = $(id);
                 if (!sel) return;
                 const prev = sel.value;
-                sel.innerHTML = id === 'historialCliente' ? '<option value="todos">Todos</option>' : '';
+                sel.innerHTML = id === 'historialCliente' ? '<option value="todos">Todos</option>' : id === 'clienteComprobanteManual' ? '<option value="">Elegir cliente</option>' : '';
                 const disponibles = id === 'historialCliente' ? state.clientes : state.clientes.filter(c => !c.archivado).sort((a,b) => Number(!!b.favorito) - Number(!!a.favorito));
                 disponibles.forEach(c => {
                     const opt = document.createElement('option');
@@ -3802,7 +3840,7 @@
                     sel.appendChild(opt);
                 });
                 if (disponibles.some(c => c.id === prev)) sel.value = prev;
-                else if (disponibles.length > 0 && id !== 'historialCliente') sel.value = disponibles[0].id;
+                else if (disponibles.length > 0 && id !== 'historialCliente' && id !== 'clienteComprobanteManual') sel.value = disponibles[0].id;
             });
             if (val('buscarClienteRecibir')) filtrarSelectorClientes('buscarClienteRecibir', 'recibirCliente');
             if (val('buscarClienteTransferir')) filtrarSelectorClientes('buscarClienteTransferir', 'transferirCliente');
@@ -3856,18 +3894,128 @@
         }
     }
 
+    // Nunca se infiere el código de país ni se toma el destino bancario como teléfono.
+    function normalizarWhatsappCliente(valor) {
+        if (typeof valor !== 'string') throw new Error('Ingresá un número de WhatsApp válido con código de país.');
+        const texto=valor.trim();
+        if (!texto) return '';
+        if (texto.length > 24 || !/^\+?[0-9 ()-]+$/.test(texto)) throw new Error('Ingresá solo números y el código de país para WhatsApp.');
+        const numero=texto.replace(/[^0-9]/g,'');
+        if (!/^[1-9][0-9]{7,14}$/.test(numero)) throw new Error('El WhatsApp debe tener entre 8 y 15 dígitos, con código de país.');
+        return numero;
+    }
+    let revisionWhatsapp = null, focoWhatsapp = null, solicitudWhatsapp = 0;
+    function cerrarWhatsappTransferencia() {
+        solicitudWhatsapp++; revisionWhatsapp = null;
+        $('abrirWhatsapp').removeAttribute('href'); $('abrirWhatsapp').hidden=true;
+        $('destinoWhatsapp').textContent=''; $('estadoWhatsapp').textContent=''; $('mensajeWhatsapp').textContent='';
+        const abierta=$('modalWhatsapp').classList.contains('open'); $('modalWhatsapp').classList.remove('open');
+        if (abierta && focoWhatsapp && focoWhatsapp.isConnected) focoWhatsapp.focus();
+        focoWhatsapp=null;
+    }
+    // Aceptar solo líneas conocidas evita copiar secretos o un segundo saldo
+    // en el mensaje. Si el texto es dudoso se usa un resumen interno.
+    function originalSeguroWhatsapp(texto, tipo) {
+        if (typeof texto !== 'string' || texto.length > 4000) return false;
+        const encabezado = /^Banco Popular de Ahorro:[ \t]*(?:La Transferencia fue completada\.|La recarga de la cuenta CUP se realizo con exito\.)$/i;
+        const tarjeta = /^(?:Fecha:[ \t]*[0-9]{1,2}\/[0-9]{1,2}\/[0-9]{4}|Beneficiario:[ \t]*[0-9Xx*]{8,24}|Ordenante:[ \t]*[0-9Xx*]{8,24}|Monto:[ \t]*[0-9]{1,9}\.[0-9]{2} CUP|Nro\. Transaccion:[ \t]*[A-Za-z0-9-]{1,80})$/i;
+        const monedero = /^(?:movil del monedero recargado:[ \t]*(?:53)?[0-9]{8}|Importe Recargado:[ \t]*[0-9]{1,9}\.[0-9]{2} CUP\.?|Id Monedero:[ \t]*[A-Za-z0-9-]{1,80}\.?|Id Transaccion:[ \t]*[A-Za-z0-9-]{1,80}\.?)$/i;
+        const extra = /^(?:Saldo restante:[ \t]*(?:CR[ \t]+)?[0-9]{1,12}\.[0-9]{2} CUP\.?|\.?[ \t]*Gracias por utilizar nuestros servicios\.)$/i;
+        const lineas=texto.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+        return lineas.every(linea=>encabezado.test(linea) || (tipo==='tarjeta' ? tarjeta : monedero).test(linea) || extra.test(linea))
+            && lineas.filter(linea=>/^Ordenante:/i.test(linea)).length<=1
+            && lineas.filter(linea=>/^Saldo restante:/i.test(linea)).length===1;
+    }
+    function datosWhatsappVigentes(r) {
+        const t=r && state.transferencias.find(x=>x.id===r.id), c=r && getCliente(r.clienteId);
+        return !!(r && usuarioActual && usuarioActual.id===r.usuario && !hayConflicto && !saldoInicioOculto && t && c && JSON.stringify(t)===r.version && c.nombre===r.nombre && c.whatsapp===r.whatsapp);
+    }
+    async function prepararWhatsappTransferencia(id, foco, grupo = false) {
+        cerrarWhatsappTransferencia();
+        if (!usuarioActual || hayConflicto) { showToast('Revisá la sesión y resolvé los conflictos de sincronización antes de compartir.', 'error'); return; }
+        if (saldoInicioOculto) { showToast('Mostrá los saldos desde Inicio para revisar el mensaje antes de compartir.', 'info'); return; }
+        const t=state.transferencias.find(x=>x.id===id), c=t && getCliente(t.clienteId);
+        if (!t || !c) { showToast('No se encontró la operación o su cliente.', 'error'); return; }
+        let numero='', saldo;
+        try {
+            if (!grupo) {
+                numero=normalizarWhatsappCliente(c.whatsapp || '');
+                if (!numero) throw new Error('Agregá el WhatsApp del cliente en Clientes → Editar, con código de país.');
+            }
+            if (!numeroFinancieroValido(t.monto) || Number(t.monto)<=0 || !numeroFinancieroValido(t.fecha) || !Number.isFinite(new Date(Number(t.fecha)).getTime())) throw new Error('La fecha o el monto de la operación no son válidos.');
+            saldo=saldoClienteEnCopia(t);
+        } catch(e) { showToast(e.message, 'error'); return; }
+        const nombre=String(c.nombre || '').replace(/[\r\n\t]+/g,' ').trim().slice(0,120);
+        const ultimos=typeof t.numeroDestino==='string' && /\d{4}$/.test(t.numeroDestino) ? t.numeroDestino.slice(-4) : 'no disponible';
+        const referencia=typeof t.referenciaBpa==='string' && /^[A-Za-z0-9-]{1,80}$/.test(t.referenciaBpa) ? t.referenciaBpa : 'no disponible';
+        let mensaje=['Resumen de Gestor (no es el comprobante bancario original)',
+            'Cliente: ' + nombre,
+            'Fecha registrada: ' + fechaLocalISO(Number(t.fecha)) + (t.fechaFuenteBpa === 'recepcion' ? ' (recepción del SMS)' : t.fechaFuenteBpa === 'usuario' ? ' (indicada por usuario)' : ''),
+            'Monto: ' + Number(t.monto).toFixed(2) + ' CUP',
+            'Destino terminado en: ' + ultimos,
+            'Nro. transacción: ' + referencia,
+            'Saldo restante del cliente: ' + saldo + ' CUP',
+            '(Saldo de Gestor)',
+            'Verificá la acreditación en el banco.'].join('\n');
+        const r=revisionWhatsapp={usuario:usuarioActual.id, id:t.id, version:JSON.stringify(t), clienteId:c.id, nombre:c.nombre, whatsapp:c.whatsapp, numero, grupo};
+        const solicitud=++solicitudWhatsapp;
+        focoWhatsapp=foco;
+        $('destinoWhatsapp').textContent=grupo ? 'Cliente: ' + nombre + '\nDestino: elegí el grupo en WhatsApp' : 'Cliente: ' + nombre + '\nWhatsApp: +' + numero;
+        $('avisoWhatsapp').textContent=grupo ? 'Elegí y verificá el grupo en WhatsApp. Todos sus integrantes podrán ver los datos del mensaje. Al abrir WhatsApp se compartirán con ese servicio; vos decidís si enviarlo.' : 'Verificá el número y el mensaje: podrían contener datos bancarios. Al abrir WhatsApp se compartirán con ese servicio; vos decidís si enviarlo.';
+        $('estadoWhatsapp').textContent='Preparando mensaje…'; $('modalWhatsapp').classList.add('open'); $('cancelarWhatsapp').focus();
+        let adaptado=false;
+        if (t.smsBpaId && sb && navigator.onLine) {
+            try {
+                const {data,error}=await sb.from('gestor_sms_bpa').select('texto_original,monto').eq('id',t.smsBpaId).eq('user_id',r.usuario).maybeSingle();
+                if (error) throw error;
+                if (data && numeroFinancieroValido(data.monto) && Number(data.monto)===Number(t.monto) && originalSeguroWhatsapp(data.texto_original,t.tipoDestino)) {
+                    const analizado=analizarComprobanteManual(data.texto_original,fechaLocalISO(Number(t.fecha)));
+                    if (operacionSimilarBancaria(t,datosSimilaresSms(analizado))) {
+                        const limpio=data.texto_original.replace(/^[ \t]*Ordenante:[^\r\n]*(?:\r?\n|$)/gim,'')
+                            .replace(/(^[ \t]*Beneficiario:[ \t]*)[0-9Xx*]{8,24}/gim, (_, etiqueta)=>etiqueta + analizado.beneficiario_enmascarado);
+                        mensaje=adaptarSaldoSms(limpio,t); adaptado=true;
+                    }
+                }
+            } catch (_) { /* Sin original seguro, se conserva el resumen interno. */ }
+        }
+        if (solicitud!==solicitudWhatsapp) return;
+        if (!datosWhatsappVigentes(r)) { cerrarWhatsappTransferencia(); showToast('El cliente o la operación cambiaron. Revisá el mensaje nuevamente.', 'error'); return; }
+        $('estadoWhatsapp').textContent=adaptado ? 'SMS BPA adaptado con el saldo del cliente en Gestor; se omite la tarjeta ordenante. El SMS no prueba la acreditación.' : 'Se usará un resumen interno de Gestor, no el SMS original; no se pudo verificar un original compatible.';
+        if (grupo && adaptado) mensaje='Cliente: ' + nombre + '\n' + mensaje;
+        $('mensajeWhatsapp').textContent=mensaje;
+        r.mensaje=mensaje; r.url='https://wa.me/' + (grupo ? '' : numero) + '?text=' + encodeURIComponent(mensaje);
+        $('abrirWhatsapp').href=r.url; $('abrirWhatsapp').hidden=false;
+    }
+    function eventosWhatsappValidos(r) {
+        try { return (r.grupo || normalizarWhatsappCliente(r.whatsapp || '') === r.numero) && !$('abrirWhatsapp').hidden && $('abrirWhatsapp').getAttribute('href')===r.url && $('mensajeWhatsapp').textContent===r.mensaje; }
+        catch (_) { return false; }
+    }
+    function confirmarWhatsappTransferencia(evento) {
+        const r=revisionWhatsapp;
+        if (!datosWhatsappVigentes(r) || !eventosWhatsappValidos(r)) {
+            evento.preventDefault(); cerrarWhatsappTransferencia(); showToast('El cliente o la operación cambiaron. Revisá el mensaje nuevamente.', 'error'); return;
+        }
+        // La navegación es la acción explícita del usuario. WhatsApp no envía
+        // nada automáticamente; el usuario lo verifica y pulsa Enviar allí.
+        setTimeout(cerrarWhatsappTransferencia, 0);
+    }
+
     /* ============================================================
        SECCIÓN CLIENTES
        ============================================================ */
     function agregarCliente() {
         const nombre = val('clienteNombre').trim();
         const comision = parseFloat(val('clienteComision')) || 0;
+        let whatsapp;
+        try { whatsapp = normalizarWhatsappCliente(val('clienteWhatsapp')); } catch (e) { showToast(e.message, 'error'); $('clienteWhatsapp').focus(); return; }
         if (!nombre) { showToast('⚠️ Ingresa un nombre para el cliente.', 'error'); $('clienteNombre').focus(); return; }
         if (comision < 0) { showToast('⚠️ La comisión no puede ser negativa.', 'error'); $('clienteComision').focus(); return; }
         if (getClientePorNombre(nombre)) { showToast('❌ Ya existe un cliente con ese nombre.', 'error'); $('clienteNombre').focus(); return; }
 
-        state.clientes.push({ id: generarId(), nombre, comision, saldo: 0 });
-        $('clienteNombre').value = '';
+        const nuevo = { id: generarId(), nombre, comision, saldo: 0 };
+        if (whatsapp) nuevo.whatsapp = whatsapp;
+        state.clientes.push(nuevo);
+        $('clienteNombre').value = ''; $('clienteWhatsapp').value = '';
         $('clienteComision').value = '1.5';
         persist();
         cambiarPestanaClientes('lista');
@@ -4008,7 +4156,7 @@
             vistos.add(x.op.numeroDestino); destinos.push((x.op.banco || 'Destino') + ' ···· ' + String(x.op.numeroDestino).slice(-4));
         });
         $('fichaTitulo').textContent = c.nombre + (c.archivado ? ' · Archivado' : '');
-        $('fichaContenido').textContent = 'Saldo: ' + mostrarSaldo(c.saldo) + '\nComisión: ' + c.comision + '%\nDestinos recientes: ' + (destinos.join(', ') || 'ninguno') + '\nÚltimos movimientos:\n' + (recientes.slice(0,5).map(x => '#' + x.op.numeroOp + ' · ' + (x.tipo === 'recibo' ? 'Recibo' : 'Transferencia') + ' · ' + formatearFecha(x.op.fecha) + ' · ' + (saldoInicioOculto ? '••••••' : formatearMoneda(x.op.monto))).join('\n') || 'Sin movimientos');
+        $('fichaContenido').textContent = 'Saldo: ' + mostrarSaldo(c.saldo) + '\nComisión: ' + c.comision + '%\nWhatsApp: ' + (c.whatsapp ? '+' + c.whatsapp : 'no indicado') + '\nDestinos recientes: ' + (destinos.join(', ') || 'ninguno') + '\nÚltimos movimientos:\n' + (recientes.slice(0,5).map(x => '#' + x.op.numeroOp + ' · ' + (x.tipo === 'recibo' ? 'Recibo' : 'Transferencia') + ' · ' + formatearFecha(x.op.fecha) + ' · ' + (saldoInicioOculto ? '••••••' : formatearMoneda(x.op.monto))).join('\n') || 'Sin movimientos');
         $('fichaNota').value = c.nota || '';
         const ajustes = recientes.flatMap(({tipo, op}) => (Array.isArray(op.historialAjustes) ? op.historialAjustes : []).map(a => ({...a, tipo, numero:op.numeroOp})));
         const antiguos = recientes.filter(({op}) => op.ajustePrevioSinDetalle || (Number(op.ajusteSaldo) && !Array.isArray(op.historialAjustes))).length;
@@ -4082,12 +4230,14 @@
     }
 
     /* ---------- MODAL EDITAR CLIENTE ---------- */
+    let whatsappClienteOriginal = null;
     function abrirModalCliente(id) {
         const c = getCliente(id);
         if (!c) return;
         clienteEditandoId = id;
         $('mcNombre').value = c.nombre;
         $('mcComision').value = c.comision;
+        whatsappClienteOriginal = c.whatsapp || ''; $('mcWhatsapp').value = whatsappClienteOriginal;
         $('modalEditarCliente').classList.add('open');
         setTimeout(() => $('mcNombre').focus(), 80);
     }
@@ -4097,12 +4247,17 @@
         if (!c) { $('modalEditarCliente').classList.remove('open'); return; }
         const nombre = $('mcNombre').value.trim();
         const comision = parseFloat($('mcComision').value);
+        let whatsapp;
+        try { whatsapp = normalizarWhatsappCliente($('mcWhatsapp').value); } catch (e) { showToast(e.message, 'error'); $('mcWhatsapp').focus(); return; }
+        if ((c.whatsapp || '') !== whatsappClienteOriginal) { showToast('El teléfono cambió. Cerrá y volvé a abrir la ficha antes de guardar.', 'error'); return; }
         if (nombre.length < 1) { showToast('Ingresa un nombre.', 'error'); return; }
         if (isNaN(comision) || comision < 0) { showToast('Comisión inválida.', 'error'); return; }
         const duplicado = state.clientes.find(x => x.id !== c.id && String(x.nombre).toLowerCase() === nombre.toLowerCase());
         if (duplicado) { showToast('Ya existe un cliente con ese nombre.', 'error'); return; }
         c.nombre = nombre;
         c.comision = comision;
+        if (whatsapp) c.whatsapp = whatsapp; else delete c.whatsapp;
+        whatsappClienteOriginal = null;
         $('modalEditarCliente').classList.remove('open');
         clienteEditandoId = null;
         persist();
@@ -4308,6 +4463,8 @@
                         <button class="btn-icono" data-action="pdf-comprobante" data-id="${t.id}" data-tipo="transferencia" title="Descargar comprobante PDF" aria-label="Descargar comprobante PDF">📄</button>
                         <button class="btn-icono btn-editar-icono" data-action="edit-op" data-id="${t.id}" data-tipo="transferencia" title="Editar" aria-label="Editar transferencia">✏️</button>
                         <button class="btn-icono btn-copiar-icono" data-action="copy-transfer" data-id="${t.id}" title="Copiar mensaje adaptado" aria-label="Copiar mensaje adaptado">📋</button>
+                        <button class="btn-icono btn-whatsapp" data-action="whatsapp-transfer" data-id="${esc(t.id)}" title="Preparar mensaje para el cliente" aria-label="Preparar WhatsApp para el cliente">💬 Cliente</button>
+                        <button class="btn-icono btn-whatsapp" data-action="whatsapp-grupo" data-id="${esc(t.id)}" title="Preparar mensaje para un grupo" aria-label="Preparar WhatsApp para un grupo">👥 Grupo</button>
                         <button class="btn-icono btn-eliminar-icono" data-action="del-transfer" data-id="${t.id}" title="Eliminar" aria-label="Eliminar transferencia">🗑️</button>
                     </div>
                 </div>`;
@@ -4575,9 +4732,130 @@
             revisionBase = data.revision; revisionConocida = true; aplicarPayload(payload); saveLocal(); confirmarSyncFinanciera(); setSync('saved'); refresh();
             smsPendientes = smsPendientes.filter(x => x.id !== item.id); consultaSmsVigente=false; refrescarPendientes=true; renderSmsPendientes(); actualizarAvisoSms();
             showToast('Transferencia registrada para ' + cliente.nombre, 'success');
+            return opId;
         } catch (_) {
             if (usuarioActual && usuarioActual.id === userId) { ordenSmsBloqueado=true; showToast('No se pudo confirmar el resultado. Recargá la aplicación y comprobá lo registrado antes de continuar.', 'error'); setSync('error'); }
         } finally { suppressRealtime = false; registroSmsEnCurso = false; boton.disabled = false; renderAsignacionSmsOrden(); if (refrescarPendientes && usuarioActual && usuarioActual.id===userId) cargarSmsPendientes(); }
+    }
+
+    // El texto pegado nunca se envía ni se guarda: solo se extraen los datos
+    // del movimiento. El saldo de tarjeta no participa en ningún cálculo.
+    function analizarComprobanteManual(texto, fechaIndicada) {
+        if (typeof texto !== 'string' || texto.length > 4000) throw new Error('Pegá un mensaje BPA válido de hasta 4000 caracteres.');
+        const encabezado = /^[ \t]*Banco Popular de Ahorro:[ \t]*(La Transferencia fue completada\.|La recarga de la cuenta CUP se realizo con exito\.)[ \t]*(?=\r?$)/gim;
+        const encontrados = [...texto.matchAll(encabezado)];
+        if (encontrados.length !== 1) throw new Error('El mensaje no tiene un único encabezado BPA reconocido. Revisalo en el banco.');
+        const campo = (nombre, formato) => {
+            const re = new RegExp('^[ \\t]*' + nombre + ':[ \\t]*([^\\r\\n]*)', 'gim');
+            const coincidencias = [...texto.matchAll(re)];
+            if (coincidencias.length !== 1 || !formato.test(coincidencias[0][1].trim())) throw new Error('Falta un dato o hay campos inválidos o repetidos en el comprobante.');
+            return coincidencias[0][1].trim();
+        };
+        if (/^La Transferencia/i.test(encontrados[0][1])) {
+            const datos = analizarSmsBpa(texto);
+            const beneficiario = campo('Beneficiario', /^[0-9Xx*]{8,24}$/);
+            let mascara = null;
+            if (/^\d{16}$/.test(beneficiario)) mascara = beneficiario.slice(0,4) + 'XXXXXXXX' + beneficiario.slice(-4);
+            else if (/^\d{4}[Xx*]{8}\d{4}$/.test(beneficiario)) mascara = beneficiario.slice(0,4) + 'XXXXXXXX' + beneficiario.slice(-4);
+            return {tipo:'tarjeta', fecha:datos.fecha, fecha_fuente:'sms', monto:datos.monto, destino:datos.ultimos, referencia:datos.referencia, beneficiario_enmascarado:mascara, destino_completo:null, id_monedero:null};
+        }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaIndicada || '')) throw new Error('Indicá la fecha real de la recarga de monedero.');
+        const fecha = new Date(fechaIndicada + 'T00:00:00');
+        if (!Number.isFinite(fecha.getTime()) || fechaLocalISO(fecha.getTime()) !== fechaIndicada || fecha.getFullYear() < 2000 || fecha.getFullYear() > 2100) throw new Error('La fecha de recarga no es válida.');
+        const movil = campo('movil del monedero recargado', /^(?:53)?\d{8}$/);
+        const importe = campo('Importe Recargado', /^\d{1,9}\.\d{2} CUP\.?$/i);
+        const monto = Number(importe.replace(/ CUP\.?$/i,''));
+        if (!Number.isFinite(monto) || monto <= 0) throw new Error('El monto de la recarga no es válido.');
+        const idMonedero = campo('Id Monedero', /^[A-Za-z0-9-]{1,80}\.?$/).replace(/\.$/,'');
+        const referencia = campo('Id Transaccion', /^[A-Za-z0-9-]{1,80}\.?$/).replace(/\.$/,'');
+        return {tipo:'monedero', fecha:fechaIndicada, fecha_fuente:'usuario', monto, destino:movil.slice(-4), referencia, beneficiario_enmascarado:null, destino_completo:movil, id_monedero:idMonedero};
+    }
+    let revisionComprobanteManual = null, comprobanteManualEnCurso = false;
+    function limpiarComprobanteManual(borrarTexto) {
+        revisionComprobanteManual = null;
+        $('detalleComprobanteManual').textContent = '';
+        $('confirmarComprobanteManual').hidden = true;
+        $('whatsappComprobanteManual').hidden = true; $('whatsappComprobanteManual').dataset.id = '';
+        $('whatsappGrupoComprobanteManual').hidden = true; $('whatsappGrupoComprobanteManual').dataset.id = '';
+        if (borrarTexto) {
+            $('textoComprobanteManual').value = '';
+            $('fechaComprobanteManual').value = '';
+            $('clienteComprobanteManual').value = '';
+        }
+    }
+    function comprobanteManualSincronizado() {
+        return !!(usuarioActual && sb && navigator.onLine && revisionConocida && !pendingPush && !hayConflicto && !pushEnCurso && !saveTimer && !registroSmsEnCurso && !ordenSmsBloqueado);
+    }
+    function revisarComprobanteManual() {
+        if (comprobanteManualEnCurso) return;
+        limpiarComprobanteManual(false);
+        try {
+            if (!comprobanteManualSincronizado()) throw new Error('Conectate y sincronizá los datos antes de registrar. Si una asignación quedó sin confirmar, recargá y revisá primero.');
+            const item = analizarComprobanteManual(val('textoComprobanteManual'), val('fechaComprobanteManual'));
+            const cliente = getCliente(val('clienteComprobanteManual'));
+            if (!cliente || cliente.archivado) throw new Error('Elegí el cliente activo al que corresponde el comprobante.');
+            if (!numeroFinancieroValido(cliente.saldo) || !Number.isFinite(Number(cliente.saldo) - item.monto)) throw new Error('El saldo del cliente no es válido; revisalo antes de continuar.');
+            const duplicado = state.transferencias.some(t => operacionSimilarBancaria(t,datosSimilaresSms(item)));
+            const aviso = duplicado ? '⚠️ Coinciden fecha, monto, transacción y beneficiario visible con otra operación. Revisá si ya fue registrada. Una tarjeta enmascarada no confirma todos sus dígitos.\n\n' : '';
+            const beneficiario = item.tipo === 'tarjeta' ? (item.beneficiario_enmascarado || 'terminado en ' + item.destino + ' (datos visibles insuficientes para comparar duplicados)') : item.destino_completo;
+            const saldo = saldoInicioOculto ? 'Saldos ocultos; mostralos desde Inicio para revisarlos.' : 'Saldo actual del cliente: ' + formatearMoneda(Number(cliente.saldo)) + ' CUP\nSaldo del cliente después: ' + formatearMoneda(Number(cliente.saldo) - item.monto) + ' CUP';
+            revisionComprobanteManual = {item, clienteId:cliente.id, usuario:usuarioActual.id, revision:revisionBase, estado:serializeState()};
+            $('detalleComprobanteManual').textContent = aviso + 'Cliente: ' + cliente.nombre + '\n' + (item.tipo === 'tarjeta' ? 'Transferencia BPA' : 'Recarga de monedero') + '\nFecha: ' + item.fecha + (item.fecha_fuente === 'usuario' ? ' (indicada por vos)' : '') + '\nBeneficiario: ' + beneficiario + '\nMonto: ' + item.monto.toFixed(2) + ' CUP\nNro. transacción: ' + item.referencia + (item.id_monedero ? '\nId monedero: ' + item.id_monedero : '') + '\n' + saldo + '\n\nSe descontará el monto del cliente. No se usa el saldo de la tarjeta.';
+            $('confirmarComprobanteManual').hidden = false;
+        } catch (e) { $('detalleComprobanteManual').textContent = e.message; }
+    }
+    function revisionComprobanteVigente(revision) {
+        if (!revision || !comprobanteManualSincronizado() || usuarioActual.id !== revision.usuario || revisionBase !== revision.revision || serializeState() !== revision.estado || val('clienteComprobanteManual') !== revision.clienteId) return false;
+        try { return JSON.stringify(analizarComprobanteManual(val('textoComprobanteManual'), val('fechaComprobanteManual'))) === JSON.stringify(revision.item); }
+        catch (_) { return false; }
+    }
+    async function confirmarComprobanteManual() {
+        if (comprobanteManualEnCurso) return;
+        const revision = revisionComprobanteManual;
+        if (!revisionComprobanteVigente(revision)) { limpiarComprobanteManual(false); showToast('Los datos cambiaron o no están sincronizados. Revisá el comprobante otra vez.', 'error'); return; }
+        const item = revision.item, boton = $('confirmarComprobanteManual');
+        comprobanteManualEnCurso = true; boton.disabled = true; $('revisarComprobanteManual').disabled = true;
+        try {
+            // Si ya llegó a la bandeja, revisarlo y asignarlo allí evita crear
+            // una segunda vía de registro y conserva su información original.
+            const anterior = await sb.from('gestor_sms_bpa').select('id,estado').eq('user_id',revision.usuario).eq('referencia',item.referencia).maybeSingle();
+            if (!usuarioActual || usuarioActual.id !== revision.usuario) return;
+            if (anterior.error) throw anterior.error;
+            if (!revisionComprobanteVigente(revision)) { limpiarComprobanteManual(false); showToast('Los datos cambiaron. Revisá el comprobante nuevamente.', 'error'); return; }
+            if (anterior.data) {
+                limpiarComprobanteManual(false);
+                showToast(anterior.data.estado === 'registrado' ? 'Esta referencia ya fue registrada. Revisá el historial y los pendientes.' : 'Esta referencia ya está en Pendientes. Revisá y asigná ese comprobante desde la bandeja.', 'error');
+                return;
+            }
+            // La recepción idempotente permite que una detección tardía de la app
+            // auxiliar encuentre la misma referencia y no cree otra entrada.
+            const {data, error} = await sb.rpc('gestor_recibir_sms_bpa_v2', {p_referencia:item.referencia,p_fecha:item.fecha,p_monto:item.monto,p_destino:item.destino,p_tipo:item.tipo,p_fecha_fuente:item.fecha_fuente,p_destino_completo:item.destino_completo,p_id_monedero:item.id_monedero});
+            if (!usuarioActual || usuarioActual.id !== revision.usuario) return;
+            if (error) throw error;
+            if (!data || !data.ok) { limpiarComprobanteManual(false); showToast('La referencia ya existe con datos diferentes. Revisá la bandeja y el banco antes de continuar.', 'error'); return; }
+            if (data.estado !== 'pendiente') { limpiarComprobanteManual(false); showToast('Esta referencia ya fue registrada. Revisá el historial y los pendientes.', 'error'); return; }
+            if (!revisionComprobanteVigente(revision)) { limpiarComprobanteManual(false); showToast('Los datos cambiaron. El comprobante puede estar en Pendientes; revisalo antes de continuar.', 'error'); return; }
+            const consulta = await sb.from('gestor_sms_bpa').select('id,fecha,monto,destino,estado,referencia,tipo,fecha_fuente,destino_completo,id_monedero,texto_original').eq('user_id',revision.usuario).eq('referencia',item.referencia).maybeSingle();
+            if (!usuarioActual || usuarioActual.id !== revision.usuario) return;
+            if (consulta.error) throw consulta.error;
+            if (!revisionComprobanteVigente(revision)) { limpiarComprobanteManual(false); showToast('Los datos cambiaron. Revisá el comprobante en Pendientes antes de continuar.', 'error'); return; }
+            const fila = consulta.data;
+            if (!fila || !fila.id || fila.estado !== 'pendiente' || fila.referencia !== item.referencia || fila.fecha !== item.fecha || Number(fila.monto) !== item.monto || fila.destino !== item.destino || fila.tipo !== item.tipo || (item.tipo === 'monedero' && (fila.destino_completo !== item.destino_completo || fila.id_monedero !== item.id_monedero))) {
+                limpiarComprobanteManual(false); showToast('El comprobante cambió o ya fue procesado. Revisá la bandeja y el historial.', 'error'); return;
+            }
+            const existente = item.tipo === 'tarjeta' ? beneficiarioEnmascaradoSms(fila.texto_original, fila.destino) : null;
+            if (existente && item.beneficiario_enmascarado && !compararBeneficiarios('tarjeta',existente,'tarjeta',item.beneficiario_enmascarado)) {
+                limpiarComprobanteManual(false); showToast('El beneficiario no coincide con el comprobante que ya llegó a Pendientes. Revisalo antes de continuar.', 'error'); return;
+            }
+            const aRegistrar = {...item,id:fila.id,fecha_fuente:fila.fecha_fuente,beneficiario_enmascarado:existente || item.beneficiario_enmascarado};
+            const guardado = await registrarSmsPendiente(aRegistrar,revision.clienteId,boton,true);
+            if (guardado && usuarioActual && usuarioActual.id === revision.usuario) { limpiarComprobanteManual(true); $('whatsappComprobanteManual').dataset.id = guardado; $('whatsappComprobanteManual').hidden = false; $('whatsappGrupoComprobanteManual').dataset.id = guardado; $('whatsappGrupoComprobanteManual').hidden = false; }
+            else if (usuarioActual && usuarioActual.id === revision.usuario) { revisionComprobanteManual = null; boton.hidden = true; }
+        } catch (_) {
+            if (usuarioActual && usuarioActual.id === revision.usuario) { limpiarComprobanteManual(false); showToast('No se pudo confirmar la recepción. Revisá Pendientes e historial antes de intentar otra vez.', 'error'); }
+        } finally {
+            comprobanteManualEnCurso = false; boton.disabled = false; $('revisarComprobanteManual').disabled = false;
+        }
     }
 
     function registrarTransferencia() {
@@ -4874,6 +5152,8 @@
             acciones += '<button class="btn-icono" data-action="nota-op" data-id="' + esc(op.id) + '" data-tipo="' + op.tipo + '" title="Nota privada" aria-label="Nota privada">📝</button>';
             if (op.tipo === 'transferencia') {
                 acciones += '<button class="btn-icono btn-copiar-icono" data-action="copy-transfer" data-id="' + op.id + '" title="Copiar mensaje adaptado" aria-label="Copiar mensaje adaptado">📋</button>';
+                acciones += '<button class="btn-icono btn-whatsapp" data-action="whatsapp-transfer" data-id="' + esc(op.id) + '" title="Preparar mensaje para el cliente" aria-label="Preparar WhatsApp para el cliente">💬 Cliente</button>';
+                acciones += '<button class="btn-icono btn-whatsapp" data-action="whatsapp-grupo" data-id="' + esc(op.id) + '" title="Preparar mensaje para un grupo" aria-label="Preparar WhatsApp para un grupo">👥 Grupo</button>';
             }
             acciones += '<button class="btn-icono btn-eliminar-icono" data-action="' + (op.tipo === 'recibo' ? 'del-recibo' : 'del-transfer') + '" data-id="' + op.id + '" title="Eliminar" aria-label="Eliminar">🗑️</button>';
 
@@ -5462,7 +5742,8 @@
             'Cliente: ' + cliente.nombre,
             'Fecha registrada: ' + fechaLocalISO(t.fecha) + (t.fechaFuenteBpa === 'recepcion' ? ' (recepción del SMS)' : t.fechaFuenteBpa === 'usuario' ? ' (indicada por usuario)' : ''),
             'Importe registrado: ' + Number(t.monto).toFixed(2) + ' CUP',
-            'Saldo Restante: ' + saldoResumen + ' CUP'];
+            'Saldo Restante: ' + saldoResumen + ' CUP',
+            '(Saldo de Gestor)'];
         if (t.tipoDestino === 'monedero') {
             lineas.push('Móvil del monedero: ' + (t.numeroDestino || 'no disponible'));
             lineas.push('Id Monedero: ' + (monedero || 'no disponible'));
@@ -6153,6 +6434,14 @@
         $('btnMostrarRecibir').addEventListener('click', () => cambiarPestanaOperaciones('recibir'));
         $('btnMostrarTransferir').addEventListener('click', () => cambiarPestanaOperaciones('transferir'));
         $('btnMostrarPendientes').addEventListener('click', () => cambiarPestanaOperaciones('pendientes'));
+        $('btnMostrarComprobante').addEventListener('click', () => cambiarPestanaOperaciones('comprobante'));
+        $('textoComprobanteManual').addEventListener('input', () => limpiarComprobanteManual(false));
+        $('clienteComprobanteManual').addEventListener('change', () => limpiarComprobanteManual(false));
+        $('fechaComprobanteManual').addEventListener('change', () => limpiarComprobanteManual(false));
+        $('revisarComprobanteManual').addEventListener('click', revisarComprobanteManual);
+        $('confirmarComprobanteManual').addEventListener('click', confirmarComprobanteManual);
+        $('whatsappComprobanteManual').addEventListener('click', e => prepararWhatsappTransferencia(e.currentTarget.dataset.id, e.currentTarget));
+        $('whatsappGrupoComprobanteManual').addEventListener('click', e => prepararWhatsappTransferencia(e.currentTarget.dataset.id, e.currentTarget, true));
 
         $('recibirMonto').addEventListener('input', () => { actualizarCamposRecibo(); actualizarSaldoOperacionRecibir(); });
         $('recibirCliente').addEventListener('change', () => {
@@ -6308,9 +6597,9 @@
             if (this.files && this.files[0]) importarJSON(this.files[0]);
             this.value = '';
         });
-        ['modalFicha','modalEstadoSync','modalImportacion','modalNotaOperacion','modalRevisarSms','modalAccesoCliente'].forEach(id => $(id).addEventListener('keydown', e => {
+        ['modalFicha','modalEstadoSync','modalImportacion','modalNotaOperacion','modalRevisarSms','modalAccesoCliente','modalWhatsapp'].forEach(id => $(id).addEventListener('keydown', e => {
             if (e.key !== 'Tab') return;
-            const controls = [...$(id).querySelectorAll('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), summary')].filter(el => { const detalle = el.closest('details'); return !el.closest('[hidden]') && (!detalle || detalle.open || el.tagName === 'SUMMARY'); });
+            const controls = [...$(id).querySelectorAll('button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), summary')].filter(el => { const detalle = el.closest('details'); return !el.closest('[hidden]') && (!detalle || detalle.open || el.tagName === 'SUMMARY'); });
             if (!controls.length) return;
             if (e.shiftKey && document.activeElement === controls[0]) { e.preventDefault(); controls[controls.length-1].focus(); }
             else if (!e.shiftKey && document.activeElement === controls[controls.length-1]) { e.preventDefault(); controls[0].focus(); }
@@ -6325,6 +6614,9 @@
         $('cancelarRevisarSms').addEventListener('click', cerrarRevisarSms);
         $('confirmarRevisarSms').addEventListener('click', confirmarRevisarSms);
         $('modalRevisarSms').addEventListener('click', e => { if (e.target === $('modalRevisarSms')) cerrarRevisarSms(); });
+        $('cancelarWhatsapp').addEventListener('click', cerrarWhatsappTransferencia);
+        $('abrirWhatsapp').addEventListener('click', confirmarWhatsappTransferencia);
+        $('modalWhatsapp').addEventListener('click', e => { if (e.target === $('modalWhatsapp')) cerrarWhatsappTransferencia(); });
         $('cancelarNotaOperacion').addEventListener('click', cerrarNotaOperacion);
         $('guardarNotaOperacion').addEventListener('click', guardarNotaOperacion);
         $('modalNotaOperacion').addEventListener('click', e => { if (e.target === $('modalNotaOperacion')) cerrarNotaOperacion(); });
@@ -6343,9 +6635,9 @@
         $('modalCancelar').addEventListener('click', cerrarModal);
         $('modalGuardar').addEventListener('click', guardarEdicion);
         $('modalEditar').addEventListener('click', e => { if (e.target === $('modalEditar')) cerrarModal(); });
-        $('mcCancelar').addEventListener('click', () => { $('modalEditarCliente').classList.remove('open'); clienteEditandoId = null; });
+        $('mcCancelar').addEventListener('click', () => { $('modalEditarCliente').classList.remove('open'); clienteEditandoId = null; whatsappClienteOriginal = null; });
         $('mcGuardar').addEventListener('click', guardarClienteEditado);
-        $('modalEditarCliente').addEventListener('click', e => { if (e.target === $('modalEditarCliente')) { $('modalEditarCliente').classList.remove('open'); clienteEditandoId = null; } });
+        $('modalEditarCliente').addEventListener('click', e => { if (e.target === $('modalEditarCliente')) { $('modalEditarCliente').classList.remove('open'); clienteEditandoId = null; whatsappClienteOriginal = null; } });
         $('npCancelar').addEventListener('click', () => $('modalPassword').classList.remove('open'));
         $('npGuardar').addEventListener('click', guardarNuevaPassword);
         $('modalPassword').addEventListener('click', e => { if (e.target === $('modalPassword')) $('modalPassword').classList.remove('open'); });
@@ -6370,6 +6662,8 @@
                 case 'del-recibo': eliminarRecibo(id); break;
                 case 'del-transfer': eliminarTransferencia(id); break;
                 case 'copy-transfer': copiarMensajeTransferencia(id); break;
+                case 'whatsapp-transfer': prepararWhatsappTransferencia(id,el); break;
+                case 'whatsapp-grupo': prepararWhatsappTransferencia(id,el,true); break;
                 case 'share-comprobante': compartirComprobante(id, tipo); break;
                 case 'pdf-comprobante': pdfComprobante(id, tipo); break;
                 case 'del-finanza': eliminarFinanza(id); break;
@@ -6392,6 +6686,7 @@
                 if ($('modalInstalacion').classList.contains('open')) { cerrarInstalacion(); return; }
                 if ($('modalAccesoCliente').classList.contains('open')) { cerrarAccesoCliente(); return; }
                 if ($('modalRevisarSms').classList.contains('open')) { cerrarRevisarSms(); return; }
+                if ($('modalWhatsapp').classList.contains('open')) { cerrarWhatsappTransferencia(); return; }
                 if ($('modalNotaOperacion').classList.contains('open')) { cerrarNotaOperacion(); return; }
                 if ($('modalFicha').classList.contains('open')) cerrarFicha();
                 $('modalEstadoSync').classList.remove('open');
