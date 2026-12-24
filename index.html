@@ -987,7 +987,8 @@
             cursor: pointer;
             transition: var(--transition);
         }
-        .modal .modal-actions .enlace-modal[hidden] { display:none; }
+        .modal .modal-actions .enlace-modal[hidden], .modal .modal-actions button[hidden] { display:none; }
+        #modalWhatsapp .modal-actions { flex-wrap:wrap; }
         .modal .modal-actions .enlace-modal { display:flex; align-items:center; justify-content:center; text-align:center; text-decoration:none; min-height:44px; }
         .modal .modal-actions button:active { transform: scale(0.97); }
         .modal .modal-actions .btn-modal-cancel { background: var(--btn-secondary-bg); color: var(--btn-secondary-text); }
@@ -1959,6 +1960,11 @@
                 <p class="hint">Incluí el código de país y verificá el número con el cliente. Se sincroniza y se incluye en los respaldos.</p>
             </div>
             <div class="form-group">
+                <label for="mcGrupoWhatsapp">Enlace de invitación del grupo (opcional)</label>
+                <input type="url" id="mcGrupoWhatsapp" maxlength="255" autocomplete="off" placeholder="https://chat.whatsapp.com/…">
+                <p class="hint">Usá solo un enlace del grupo correcto. Es privado: quien lo tenga podría entrar. Se sincroniza y se incluye en los respaldos.</p>
+            </div>
+            <div class="form-group">
                 <label>Comisión (%)</label>
                 <input type="number" id="mcComision" step="0.1" min="0" inputmode="decimal">
             </div>
@@ -2043,7 +2049,13 @@
         <p id="avisoWhatsapp" class="hint">Verificá el número y el mensaje: podrían contener datos bancarios. Al abrir WhatsApp se compartirán con ese servicio; vos decidís si enviarlo.</p>
         <p id="estadoWhatsapp" class="hint" role="status" aria-live="polite"></p>
         <p id="mensajeWhatsapp" class="preview-box modal-review-details"></p>
-        <div class="modal-actions"><button type="button" class="btn-modal-cancel" id="cancelarWhatsapp">Cancelar</button><a id="abrirWhatsapp" class="btn-modal-save enlace-modal" rel="noopener noreferrer" hidden>Abrir WhatsApp</a></div>
+        <div id="copiaManualGrupo" class="form-group" hidden>
+            <label for="textoCopiaManualGrupo">Copiá el mensaje manualmente</label>
+            <textarea id="textoCopiaManualGrupo" rows="6" readonly></textarea>
+            <button type="button" class="btn-small btn-secondary" id="confirmarCopiaManualGrupo">Ya copié el mensaje</button>
+        </div>
+        <p id="estadoCopiaGrupo" class="hint" role="status" aria-live="polite"></p>
+        <div class="modal-actions"><button type="button" class="btn-modal-cancel" id="cancelarWhatsapp">Cancelar</button><button type="button" class="btn-modal-save" id="copiarParaGrupo" hidden>Copiar mensaje</button><a id="abrirWhatsapp" class="btn-modal-save enlace-modal" rel="noopener noreferrer" hidden>Abrir WhatsApp</a></div>
     </div></div>
     <div class="modal-overlay" id="modalNotaOperacion" role="dialog" aria-modal="true" aria-labelledby="tituloNotaOperacion"><div class="modal">
         <h3 id="tituloNotaOperacion">Nota de la operación</h3>
@@ -2220,6 +2232,11 @@
                     <label for="clienteWhatsapp">WhatsApp del cliente (opcional)</label>
                     <input type="tel" id="clienteWhatsapp" maxlength="24" autocomplete="off" placeholder="Ej.: +53 5123 4567">
                     <p class="hint">Incluí el código de país y verificá el número con el cliente. Se sincroniza y se incluye en los respaldos.</p>
+                </div>
+                <div class="form-group">
+                    <label for="clienteGrupoWhatsapp">Enlace de invitación del grupo (opcional)</label>
+                    <input type="url" id="clienteGrupoWhatsapp" maxlength="255" autocomplete="off" placeholder="https://chat.whatsapp.com/…">
+                    <p class="hint">Usá solo un enlace del grupo correcto. Es privado: quien lo tenga podría entrar. Se sincroniza y se incluye en los respaldos.</p>
                 </div>
                 <div class="form-group">
                     <label>Comisión (%)</label>
@@ -3904,10 +3921,22 @@
         if (!/^[1-9][0-9]{7,14}$/.test(numero)) throw new Error('El WhatsApp debe tener entre 8 y 15 dígitos, con código de país.');
         return numero;
     }
+    function normalizarEnlaceGrupoWhatsapp(valor) {
+        if (typeof valor !== 'string') throw new Error('Ingresá un enlace de invitación válido de WhatsApp.');
+        const texto=valor.trim();
+        if (!texto) return '';
+        if (texto.length>255) throw new Error('El enlace del grupo es demasiado largo.');
+        try {
+            const u=new URL(texto);
+            if (u.protocol!=='https:' || u.hostname!=='chat.whatsapp.com' || u.username || u.password || u.port || !/^\/[A-Za-z0-9]{20,24}$/.test(u.pathname)) throw new Error();
+            return 'https://chat.whatsapp.com' + u.pathname;
+        } catch (_) { throw new Error('Ingresá el enlace de invitación del grupo: https://chat.whatsapp.com/…'); }
+    }
     let revisionWhatsapp = null, focoWhatsapp = null, solicitudWhatsapp = 0;
     function cerrarWhatsappTransferencia() {
         solicitudWhatsapp++; revisionWhatsapp = null;
         $('abrirWhatsapp').removeAttribute('href'); $('abrirWhatsapp').hidden=true;
+        $('copiarParaGrupo').hidden=true; $('copiarParaGrupo').disabled=false; $('copiaManualGrupo').hidden=true; $('textoCopiaManualGrupo').value=''; $('estadoCopiaGrupo').textContent='';
         $('destinoWhatsapp').textContent=''; $('estadoWhatsapp').textContent=''; $('mensajeWhatsapp').textContent='';
         const abierta=$('modalWhatsapp').classList.contains('open'); $('modalWhatsapp').classList.remove('open');
         if (abierta && focoWhatsapp && focoWhatsapp.isConnected) focoWhatsapp.focus();
@@ -3928,7 +3957,7 @@
     }
     function datosWhatsappVigentes(r) {
         const t=r && state.transferencias.find(x=>x.id===r.id), c=r && getCliente(r.clienteId);
-        return !!(r && usuarioActual && usuarioActual.id===r.usuario && !hayConflicto && !saldoInicioOculto && t && c && JSON.stringify(t)===r.version && c.nombre===r.nombre && c.whatsapp===r.whatsapp);
+        return !!(r && usuarioActual && usuarioActual.id===r.usuario && !hayConflicto && !saldoInicioOculto && t && c && JSON.stringify(t)===r.version && c.nombre===r.nombre && c.whatsapp===r.whatsapp && (!r.grupo || (c.grupoWhatsapp || '')===r.grupoGuardado));
     }
     async function prepararWhatsappTransferencia(id, foco, grupo = false) {
         cerrarWhatsappTransferencia();
@@ -3936,8 +3965,9 @@
         if (saldoInicioOculto) { showToast('Mostrá los saldos desde Inicio para revisar el mensaje antes de compartir.', 'info'); return; }
         const t=state.transferencias.find(x=>x.id===id), c=t && getCliente(t.clienteId);
         if (!t || !c) { showToast('No se encontró la operación o su cliente.', 'error'); return; }
-        let numero='', saldo;
+        let numero='', saldo, enlaceGrupo='';
         try {
+            if (grupo) enlaceGrupo=normalizarEnlaceGrupoWhatsapp(c.grupoWhatsapp || '');
             if (!grupo) {
                 numero=normalizarWhatsappCliente(c.whatsapp || '');
                 if (!numero) throw new Error('Agregá el WhatsApp del cliente en Clientes → Editar, con código de país.');
@@ -3957,11 +3987,11 @@
             'Saldo restante del cliente: ' + saldo + ' CUP',
             '(Saldo de Gestor)',
             'Verificá la acreditación en el banco.'].join('\n');
-        const r=revisionWhatsapp={usuario:usuarioActual.id, id:t.id, version:JSON.stringify(t), clienteId:c.id, nombre:c.nombre, whatsapp:c.whatsapp, numero, grupo};
+        const r=revisionWhatsapp={usuario:usuarioActual.id, id:t.id, version:JSON.stringify(t), clienteId:c.id, nombre:c.nombre, whatsapp:c.whatsapp, numero, grupo, grupoGuardado:c.grupoWhatsapp || '', enlaceGrupo};
         const solicitud=++solicitudWhatsapp;
         focoWhatsapp=foco;
-        $('destinoWhatsapp').textContent=grupo ? 'Cliente: ' + nombre + '\nDestino: elegí el grupo en WhatsApp' : 'Cliente: ' + nombre + '\nWhatsApp: +' + numero;
-        $('avisoWhatsapp').textContent=grupo ? 'Elegí y verificá el grupo en WhatsApp. Todos sus integrantes podrán ver los datos del mensaje. Al abrir WhatsApp se compartirán con ese servicio; vos decidís si enviarlo.' : 'Verificá el número y el mensaje: podrían contener datos bancarios. Al abrir WhatsApp se compartirán con ese servicio; vos decidís si enviarlo.';
+        $('destinoWhatsapp').textContent=grupo ? 'Cliente: ' + nombre + (enlaceGrupo ? '\nDestino: enlace de grupo guardado; verificá el nombre en WhatsApp' : '\nDestino: elegí el grupo en WhatsApp') : 'Cliente: ' + nombre + '\nWhatsApp: +' + numero;
+        $('avisoWhatsapp').textContent=grupo ? (enlaceGrupo ? 'Copiá el mensaje y abrí el grupo. Verificá su nombre en WhatsApp, respondé a la orden, pegá el texto y envialo. Todos los integrantes verán el mensaje. El enlace puede abrir una invitación.' : 'Elegí y verificá el grupo en WhatsApp. Todos sus integrantes podrán ver los datos del mensaje. Al abrir WhatsApp se compartirán con ese servicio; vos decidís si enviarlo. Para responder a una orden específica, guardá el enlace del grupo en la ficha del cliente.') : 'Verificá el número y el mensaje: podrían contener datos bancarios. Al abrir WhatsApp se compartirán con ese servicio; vos decidís si enviarlo.';
         $('estadoWhatsapp').textContent='Preparando mensaje…'; $('modalWhatsapp').classList.add('open'); $('cancelarWhatsapp').focus();
         let adaptado=false;
         if (t.smsBpaId && sb && navigator.onLine) {
@@ -3983,11 +4013,42 @@
         $('estadoWhatsapp').textContent=adaptado ? 'SMS BPA adaptado con el saldo del cliente en Gestor; se omite la tarjeta ordenante. El SMS no prueba la acreditación.' : 'Se usará un resumen interno de Gestor, no el SMS original; no se pudo verificar un original compatible.';
         if (grupo && adaptado) mensaje='Cliente: ' + nombre + '\n' + mensaje;
         $('mensajeWhatsapp').textContent=mensaje;
-        r.mensaje=mensaje; r.url='https://wa.me/' + (grupo ? '' : numero) + '?text=' + encodeURIComponent(mensaje);
-        $('abrirWhatsapp').href=r.url; $('abrirWhatsapp').hidden=false;
+        r.mensaje=mensaje; r.url=enlaceGrupo || ('https://wa.me/' + (grupo ? '' : numero) + '?text=' + encodeURIComponent(mensaje));
+        if (grupo && enlaceGrupo) {
+            $('copiarParaGrupo').hidden=false; $('estadoCopiaGrupo').textContent='Primero copiá el mensaje. Quedará en el portapapeles del dispositivo. Luego abrí el grupo y respondé a la orden.';
+        } else { $('abrirWhatsapp').href=r.url; $('abrirWhatsapp').textContent='Abrir WhatsApp'; $('abrirWhatsapp').hidden=false; }
+
+    }
+    function revisionCopiaGrupoValida(r) {
+        return !!(r && r.grupo && r.enlaceGrupo && revisionWhatsapp===r && datosWhatsappVigentes(r) && $('mensajeWhatsapp').textContent===r.mensaje && normalizarEnlaceGrupoWhatsapp(r.grupoGuardado)===r.enlaceGrupo);
+    }
+    function habilitarGrupoCopiado(r) {
+        if (!revisionCopiaGrupoValida(r)) { cerrarWhatsappTransferencia(); showToast('El cliente, grupo u operación cambiaron. El portapapeles podría contener el mensaje anterior; revisá antes de pegar.', 'error'); return; }
+        r.copiado=true; $('copiaManualGrupo').hidden=true; $('textoCopiaManualGrupo').value='';
+        $('estadoCopiaGrupo').textContent='Mensaje copiado. Abrí el grupo, verificá su nombre, respondé a la orden y pegalo. El portapapeles podría cambiar si copiás otra cosa.';
+        $('abrirWhatsapp').href=r.enlaceGrupo; $('abrirWhatsapp').textContent='Abrir grupo'; $('abrirWhatsapp').hidden=false; $('abrirWhatsapp').focus();
+    }
+    async function copiarMensajeParaGrupo() {
+        const r=revisionWhatsapp;
+        try { if (!revisionCopiaGrupoValida(r)) throw new Error(); }
+        catch (_) { cerrarWhatsappTransferencia(); showToast('El cliente, grupo u operación cambiaron. Revisá el mensaje nuevamente.', 'error'); return; }
+        r.copiado=false; $('abrirWhatsapp').hidden=true; $('abrirWhatsapp').removeAttribute('href'); $('copiaManualGrupo').hidden=true; $('textoCopiaManualGrupo').value='';
+        $('copiarParaGrupo').disabled=true;
+        try {
+            if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error();
+            await navigator.clipboard.writeText(r.mensaje);
+            if (revisionWhatsapp!==r) return;
+            habilitarGrupoCopiado(r);
+        } catch (_) {
+            if (revisionWhatsapp!==r) return;
+            if (!revisionCopiaGrupoValida(r)) { cerrarWhatsappTransferencia(); showToast('El cliente, grupo u operación cambiaron. Revisá el mensaje nuevamente.', 'error'); return; }
+            $('textoCopiaManualGrupo').value=r.mensaje; $('copiaManualGrupo').hidden=false;
+            $('estadoCopiaGrupo').textContent='No se pudo copiar automáticamente. Seleccioná y copiá el texto; después tocá «Ya copié el mensaje».';
+            $('textoCopiaManualGrupo').focus(); $('textoCopiaManualGrupo').select();
+        } finally { if (revisionWhatsapp===r) $('copiarParaGrupo').disabled=false; }
     }
     function eventosWhatsappValidos(r) {
-        try { return (r.grupo || normalizarWhatsappCliente(r.whatsapp || '') === r.numero) && !$('abrirWhatsapp').hidden && $('abrirWhatsapp').getAttribute('href')===r.url && $('mensajeWhatsapp').textContent===r.mensaje; }
+        try { return (r.enlaceGrupo ? r.copiado && revisionCopiaGrupoValida(r) : (r.grupo || normalizarWhatsappCliente(r.whatsapp || '') === r.numero)) && !$('abrirWhatsapp').hidden && $('abrirWhatsapp').getAttribute('href')===r.url && $('mensajeWhatsapp').textContent===r.mensaje; }
         catch (_) { return false; }
     }
     function confirmarWhatsappTransferencia(evento) {
@@ -4006,16 +4067,18 @@
     function agregarCliente() {
         const nombre = val('clienteNombre').trim();
         const comision = parseFloat(val('clienteComision')) || 0;
-        let whatsapp;
+        let whatsapp, grupoWhatsapp;
         try { whatsapp = normalizarWhatsappCliente(val('clienteWhatsapp')); } catch (e) { showToast(e.message, 'error'); $('clienteWhatsapp').focus(); return; }
+        try { grupoWhatsapp = normalizarEnlaceGrupoWhatsapp(val('clienteGrupoWhatsapp')); } catch (e) { showToast(e.message, 'error'); $('clienteGrupoWhatsapp').focus(); return; }
         if (!nombre) { showToast('⚠️ Ingresa un nombre para el cliente.', 'error'); $('clienteNombre').focus(); return; }
         if (comision < 0) { showToast('⚠️ La comisión no puede ser negativa.', 'error'); $('clienteComision').focus(); return; }
         if (getClientePorNombre(nombre)) { showToast('❌ Ya existe un cliente con ese nombre.', 'error'); $('clienteNombre').focus(); return; }
 
         const nuevo = { id: generarId(), nombre, comision, saldo: 0 };
         if (whatsapp) nuevo.whatsapp = whatsapp;
+        if (grupoWhatsapp) nuevo.grupoWhatsapp = grupoWhatsapp;
         state.clientes.push(nuevo);
-        $('clienteNombre').value = ''; $('clienteWhatsapp').value = '';
+        $('clienteNombre').value = ''; $('clienteWhatsapp').value = ''; $('clienteGrupoWhatsapp').value = '';
         $('clienteComision').value = '1.5';
         persist();
         cambiarPestanaClientes('lista');
@@ -4156,7 +4219,7 @@
             vistos.add(x.op.numeroDestino); destinos.push((x.op.banco || 'Destino') + ' ···· ' + String(x.op.numeroDestino).slice(-4));
         });
         $('fichaTitulo').textContent = c.nombre + (c.archivado ? ' · Archivado' : '');
-        $('fichaContenido').textContent = 'Saldo: ' + mostrarSaldo(c.saldo) + '\nComisión: ' + c.comision + '%\nWhatsApp: ' + (c.whatsapp ? '+' + c.whatsapp : 'no indicado') + '\nDestinos recientes: ' + (destinos.join(', ') || 'ninguno') + '\nÚltimos movimientos:\n' + (recientes.slice(0,5).map(x => '#' + x.op.numeroOp + ' · ' + (x.tipo === 'recibo' ? 'Recibo' : 'Transferencia') + ' · ' + formatearFecha(x.op.fecha) + ' · ' + (saldoInicioOculto ? '••••••' : formatearMoneda(x.op.monto))).join('\n') || 'Sin movimientos');
+        $('fichaContenido').textContent = 'Saldo: ' + mostrarSaldo(c.saldo) + '\nComisión: ' + c.comision + '%\nWhatsApp: ' + (c.whatsapp ? '+' + c.whatsapp : 'no indicado') + '\nGrupo de WhatsApp: ' + (c.grupoWhatsapp ? 'enlace guardado' : 'sin enlace') + '\nDestinos recientes: ' + (destinos.join(', ') || 'ninguno') + '\nÚltimos movimientos:\n' + (recientes.slice(0,5).map(x => '#' + x.op.numeroOp + ' · ' + (x.tipo === 'recibo' ? 'Recibo' : 'Transferencia') + ' · ' + formatearFecha(x.op.fecha) + ' · ' + (saldoInicioOculto ? '••••••' : formatearMoneda(x.op.monto))).join('\n') || 'Sin movimientos');
         $('fichaNota').value = c.nota || '';
         const ajustes = recientes.flatMap(({tipo, op}) => (Array.isArray(op.historialAjustes) ? op.historialAjustes : []).map(a => ({...a, tipo, numero:op.numeroOp})));
         const antiguos = recientes.filter(({op}) => op.ajustePrevioSinDetalle || (Number(op.ajusteSaldo) && !Array.isArray(op.historialAjustes))).length;
@@ -4230,7 +4293,7 @@
     }
 
     /* ---------- MODAL EDITAR CLIENTE ---------- */
-    let whatsappClienteOriginal = null;
+    let whatsappClienteOriginal = null, grupoWhatsappOriginal = null;
     function abrirModalCliente(id) {
         const c = getCliente(id);
         if (!c) return;
@@ -4238,6 +4301,7 @@
         $('mcNombre').value = c.nombre;
         $('mcComision').value = c.comision;
         whatsappClienteOriginal = c.whatsapp || ''; $('mcWhatsapp').value = whatsappClienteOriginal;
+        grupoWhatsappOriginal = c.grupoWhatsapp || ''; $('mcGrupoWhatsapp').value = grupoWhatsappOriginal;
         $('modalEditarCliente').classList.add('open');
         setTimeout(() => $('mcNombre').focus(), 80);
     }
@@ -4247,8 +4311,10 @@
         if (!c) { $('modalEditarCliente').classList.remove('open'); return; }
         const nombre = $('mcNombre').value.trim();
         const comision = parseFloat($('mcComision').value);
-        let whatsapp;
+        let whatsapp, grupoWhatsapp;
         try { whatsapp = normalizarWhatsappCliente($('mcWhatsapp').value); } catch (e) { showToast(e.message, 'error'); $('mcWhatsapp').focus(); return; }
+        try { grupoWhatsapp = normalizarEnlaceGrupoWhatsapp($('mcGrupoWhatsapp').value); } catch (e) { showToast(e.message, 'error'); $('mcGrupoWhatsapp').focus(); return; }
+        if ((c.grupoWhatsapp || '') !== grupoWhatsappOriginal) { showToast('El enlace del grupo cambió. Cerrá y volvé a abrir la ficha antes de guardar.', 'error'); return; }
         if ((c.whatsapp || '') !== whatsappClienteOriginal) { showToast('El teléfono cambió. Cerrá y volvé a abrir la ficha antes de guardar.', 'error'); return; }
         if (nombre.length < 1) { showToast('Ingresa un nombre.', 'error'); return; }
         if (isNaN(comision) || comision < 0) { showToast('Comisión inválida.', 'error'); return; }
@@ -4257,7 +4323,8 @@
         c.nombre = nombre;
         c.comision = comision;
         if (whatsapp) c.whatsapp = whatsapp; else delete c.whatsapp;
-        whatsappClienteOriginal = null;
+        if (grupoWhatsapp) c.grupoWhatsapp = grupoWhatsapp; else delete c.grupoWhatsapp;
+        whatsappClienteOriginal = null; grupoWhatsappOriginal = null;
         $('modalEditarCliente').classList.remove('open');
         clienteEditandoId = null;
         persist();
@@ -6616,6 +6683,8 @@
         $('modalRevisarSms').addEventListener('click', e => { if (e.target === $('modalRevisarSms')) cerrarRevisarSms(); });
         $('cancelarWhatsapp').addEventListener('click', cerrarWhatsappTransferencia);
         $('abrirWhatsapp').addEventListener('click', confirmarWhatsappTransferencia);
+        $('copiarParaGrupo').addEventListener('click', copiarMensajeParaGrupo);
+        $('confirmarCopiaManualGrupo').addEventListener('click', () => { try { habilitarGrupoCopiado(revisionWhatsapp); } catch (_) { cerrarWhatsappTransferencia(); showToast('Revisá el mensaje nuevamente.', 'error'); } });
         $('modalWhatsapp').addEventListener('click', e => { if (e.target === $('modalWhatsapp')) cerrarWhatsappTransferencia(); });
         $('cancelarNotaOperacion').addEventListener('click', cerrarNotaOperacion);
         $('guardarNotaOperacion').addEventListener('click', guardarNotaOperacion);
@@ -6635,9 +6704,9 @@
         $('modalCancelar').addEventListener('click', cerrarModal);
         $('modalGuardar').addEventListener('click', guardarEdicion);
         $('modalEditar').addEventListener('click', e => { if (e.target === $('modalEditar')) cerrarModal(); });
-        $('mcCancelar').addEventListener('click', () => { $('modalEditarCliente').classList.remove('open'); clienteEditandoId = null; whatsappClienteOriginal = null; });
+        $('mcCancelar').addEventListener('click', () => { $('modalEditarCliente').classList.remove('open'); clienteEditandoId = null; whatsappClienteOriginal = null; grupoWhatsappOriginal = null; });
         $('mcGuardar').addEventListener('click', guardarClienteEditado);
-        $('modalEditarCliente').addEventListener('click', e => { if (e.target === $('modalEditarCliente')) { $('modalEditarCliente').classList.remove('open'); clienteEditandoId = null; whatsappClienteOriginal = null; } });
+        $('modalEditarCliente').addEventListener('click', e => { if (e.target === $('modalEditarCliente')) { $('modalEditarCliente').classList.remove('open'); clienteEditandoId = null; whatsappClienteOriginal = null; grupoWhatsappOriginal = null; } });
         $('npCancelar').addEventListener('click', () => $('modalPassword').classList.remove('open'));
         $('npGuardar').addEventListener('click', guardarNuevaPassword);
         $('modalPassword').addEventListener('click', e => { if (e.target === $('modalPassword')) $('modalPassword').classList.remove('open'); });
