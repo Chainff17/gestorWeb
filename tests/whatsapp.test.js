@@ -41,7 +41,20 @@ const tick=()=>new Promise(r=>setTimeout(r,80));
  const link='https://chat.whatsapp.com/ABCDEFGHIJKLMNOPQRSTUV';
  assert.equal(w.__normalizarGrupo(link+'?mode=ac_t'),link);
  for(const bad of ['http://chat.whatsapp.com/ABCDEFGHIJKLMNOPQRSTUV','https://chat.whatsapp.com.evil.invalid/ABCDEFGHIJKLMNOPQRSTUV','https://evil.invalid/chat.whatsapp.com/ABCDEFGHIJKLMNOPQRSTUV','javascript:alert(1)','https://chat.whatsapp.com/short','https://user@chat.whatsapp.com/ABCDEFGHIJKLMNOPQRSTUV','https://chat.whatsapp.com:8443/ABCDEFGHIJKLMNOPQRSTUV'])assert.throws(()=>w.__normalizarGrupo(bad));
- w.__estado.clientes[0].grupoWhatsapp=link;let copied='';Object.defineProperty(w.navigator,'clipboard',{configurable:true,value:{writeText:async value=>{copied=value}}});
+ // Un clic real conserva la navegación del enlace y copia solo el resumen revisado.
+ w.__estado.clientes[0].grupoWhatsapp=link;
+ let directCopy='',review='', observed=null;
+ w.confirm=msg=>{review=msg;return true};
+ d.execCommand=command=>{assert.equal(command,'copy');directCopy=[...d.querySelectorAll('textarea')].find(x=>x.style.left==='-9999px').value;return true};
+ d.addEventListener('click',e=>{if(e.target===group){observed={prevented:e.defaultPrevented,href:group.getAttribute('href')};e.preventDefault()}});
+ group.click();assert.equal(observed.prevented,false);assert.equal(observed.href,link);assert.match(review,/no el SMS bancario original/);assert.match(review,/todos sus integrantes/);assert.match(directCopy,/Saldo restante del cliente: 49\.75 CUP/);assert.match(directCopy,/Saldo de Gestor/);assert(!directCopy.includes('900.00'));assert(!directCopy.includes('9212XXXXXXXX2222'));assert(!el('modalWhatsapp').classList.contains('open'));
+ // Cancelar no navega ni copia. La revisión no autoriza un grupo o saldo que cambió.
+ directCopy='';w.confirm=()=>false;group.click();assert(observed.prevented);assert.equal(directCopy,'');
+ w.confirm=()=>{w.__estado.transferencias[0].monto=51;return true};group.click();assert(observed.prevented);assert.equal(directCopy,'');w.__estado.transferencias[0].monto=50.25;
+ w.confirm=()=>true;d.execCommand=()=>{w.__estado.clientes[0].grupoWhatsapp='https://chat.whatsapp.com/ZYXWVUTSRQPONMLKJIHGFE';return true};group.click();assert(observed.prevented);assert.match(el('toast').textContent,/portapapeles/);w.__estado.clientes[0].grupoWhatsapp=link;
+ // Si el portapapeles sincrónico falla, no se navega y queda el flujo alternativo.
+ d.execCommand=()=>false;group.click();assert(observed.prevented);await tick();assert(el('modalWhatsapp').classList.contains('open'));assert(!el('copiarParaGrupo').hidden);el('cancelarWhatsapp').click();
+ let copied='';Object.defineProperty(w.navigator,'clipboard',{configurable:true,value:{writeText:async value=>{copied=value}}});
  await w.__preparar('t1',group,true);assert(!el('copiarParaGrupo').hidden);assert(el('abrirWhatsapp').hidden);assert.match(el('avisoWhatsapp').textContent,/respondé a la orden/);assert.match(el('avisoWhatsapp').textContent,/Todos los integrantes/);assert(!el('destinoWhatsapp').textContent.includes(link));
  const expected=el('mensajeWhatsapp').textContent;el('copiarParaGrupo').click();await tick();assert.equal(copied,expected);assert(!copied.includes('900.00'));assert(!el('abrirWhatsapp').hidden);assert.equal(el('abrirWhatsapp').getAttribute('href'),link);assert(!el('abrirWhatsapp').getAttribute('href').includes('text='));assert.match(el('estadoCopiaGrupo').textContent,/respondé a la orden/);
  // Un cambio de enlace después de copiar invalida la navegación.

@@ -614,6 +614,7 @@
             background: var(--btn-hover);
         }
         .operacion-card .acciones-botones .btn-whatsapp { font-size:.72rem; font-weight:700; color:var(--primary); }
+        .operacion-card .acciones-botones a.btn-icono { display:inline-flex; align-items:center; justify-content:center; text-decoration:none; }
         .operacion-card .acciones-botones .btn-editar-icono { color: var(--primary); }
         .operacion-card .acciones-botones .btn-copiar-icono { color: var(--success); }
         .operacion-card .acciones-botones .btn-eliminar-icono { color: var(--danger); }
@@ -786,6 +787,7 @@
             transition: var(--transition);
         }
         .btn-small:active { transform: scale(0.94); }
+        #whatsappGrupoComprobanteManual:not([hidden]) { display:inline-flex; align-items:center; text-decoration:none; min-height:44px; }
 
         .btn-load-more {
             width: 100%;
@@ -2318,7 +2320,7 @@
                 <p id="detalleComprobanteManual" class="sms-detail" role="status" aria-live="polite" style="white-space:pre-line; overflow-wrap:anywhere"></p>
                 <button type="button" class="btn-small btn-primary" id="confirmarComprobanteManual" hidden>Confirmar y registrar</button>
                 <button type="button" class="btn-small btn-secondary" id="whatsappComprobanteManual" hidden>WhatsApp del cliente</button>
-                <button type="button" class="btn-small btn-secondary" id="whatsappGrupoComprobanteManual" hidden>WhatsApp a un grupo</button>
+                <a href="#" class="btn-small btn-secondary" id="whatsappGrupoComprobanteManual" rel="noopener noreferrer" hidden>WhatsApp a un grupo</a>
             </div>
 
             <div id="sub-recibir" class="card">
@@ -3932,6 +3934,58 @@
             return 'https://chat.whatsapp.com' + u.pathname;
         } catch (_) { throw new Error('Ingresá el enlace de invitación del grupo: https://chat.whatsapp.com/…'); }
     }
+    function nombreResumenWhatsapp(c) { return String(c.nombre || '').replace(/[\r\n\t]+/g,' ').trim().slice(0,120); }
+    function resumenWhatsapp(t,c,saldo) {
+        const ultimos=typeof t.numeroDestino==='string' && /\d{4}$/.test(t.numeroDestino) ? t.numeroDestino.slice(-4) : 'no disponible';
+        const referencia=typeof t.referenciaBpa==='string' && /^[A-Za-z0-9-]{1,80}$/.test(t.referenciaBpa) ? t.referenciaBpa : 'no disponible';
+        return ['Resumen de Gestor (no es el comprobante bancario original)',
+            'Cliente: ' + nombreResumenWhatsapp(c),
+            'Fecha registrada: ' + fechaLocalISO(Number(t.fecha)) + (t.fechaFuenteBpa === 'recepcion' ? ' (recepción del SMS)' : t.fechaFuenteBpa === 'usuario' ? ' (indicada por usuario)' : ''),
+            'Monto: ' + Number(t.monto).toFixed(2) + ' CUP',
+            'Destino terminado en: ' + ultimos,
+            'Nro. transacción: ' + referencia,
+            'Saldo restante del cliente: ' + saldo + ' CUP',
+            '(Saldo de Gestor)',
+            'Verificá la acreditación en el banco.'].join('\n');
+    }
+    // La copia y la navegación deben permanecer en el gesto del usuario:
+    // WebView puede bloquear aperturas que ocurren después de una espera de red.
+    function copiarSincronoGrupo(texto) {
+        const campo=document.createElement('textarea');
+        campo.value=texto; campo.readOnly=true;
+        campo.style.cssText='position:fixed;left:-9999px;top:0;'; document.body.appendChild(campo); campo.select();
+        try { return !!(document.execCommand && document.execCommand('copy')); }
+        catch (_) { return false; }
+        finally { campo.remove(); }
+    }
+    function abrirGrupoConCopia(evento,id,enlace) {
+        // El href se completa solo al aprobar la revisión y confirmar la copia.
+        enlace.setAttribute('href','#');
+        const cancelar=()=>evento.preventDefault();
+        if (!usuarioActual || hayConflicto) { cancelar(); showToast('Revisá la sesión y resolvé los conflictos de sincronización antes de compartir.', 'error'); return; }
+        if (saldoInicioOculto) { cancelar(); showToast('Mostrá los saldos desde Inicio para revisar el mensaje antes de compartir.', 'info'); return; }
+        const t=state.transferencias.find(x=>x.id===id), c=t && getCliente(t.clienteId);
+        if (!t || !c) { cancelar(); showToast('No se encontró la operación o su cliente.', 'error'); return; }
+        let grupo,saldo;
+        try {
+            grupo=normalizarEnlaceGrupoWhatsapp(c.grupoWhatsapp || '');
+            if (!grupo) { cancelar(); prepararWhatsappTransferencia(id,enlace,true); return; }
+            if (!numeroFinancieroValido(t.monto) || Number(t.monto)<=0 || !numeroFinancieroValido(t.fecha) || !Number.isFinite(new Date(Number(t.fecha)).getTime())) throw new Error('La fecha o el monto de la operación no son válidos.');
+            saldo=saldoClienteEnCopia(t);
+        } catch (error) { cancelar(); showToast(error.message, 'error'); return; }
+        const mensaje=resumenWhatsapp(t,c,saldo), version=JSON.stringify(t), usuario=usuarioActual.id, nombre=c.nombre, grupoAnterior=c.grupoWhatsapp;
+        const aviso='Se copiará este resumen de Gestor (no el SMS bancario original) y se abrirá el enlace de grupo del cliente. Verificá el nombre del grupo en WhatsApp; todos sus integrantes podrán ver lo que pegues. Respondé a la orden y enviá el mensaje manualmente.\n\n' + mensaje + '\n\n¿Copiar y abrir el grupo?';
+        if (!confirm(aviso)) { cancelar(); return; }
+        const vigente=()=>!!(usuarioActual && usuarioActual.id===usuario && !hayConflicto && !saldoInicioOculto && state.transferencias.find(x=>x.id===id)===t && JSON.stringify(t)===version && getCliente(t.clienteId)===c && c.nombre===nombre && c.grupoWhatsapp===grupoAnterior);
+        if (!vigente()) { cancelar(); showToast('El cliente, grupo u operación cambiaron. Revisá nuevamente.', 'error'); return; }
+        if (!copiarSincronoGrupo(mensaje)) {
+            cancelar(); showToast('La copia directa no está disponible. Copiá el mensaje desde la revisión antes de abrir el grupo.', 'info');
+            prepararWhatsappTransferencia(id,enlace,true); return;
+        }
+        if (!vigente()) { cancelar(); showToast('Los datos cambiaron. El portapapeles podría contener el mensaje anterior; revisalo antes de pegar.', 'error'); return; }
+        // Un enlace real, no window.open, conserva el clic para navegadores y WebView.
+        enlace.setAttribute('href',grupo);
+    }
     let revisionWhatsapp = null, focoWhatsapp = null, solicitudWhatsapp = 0;
     function cerrarWhatsappTransferencia() {
         solicitudWhatsapp++; revisionWhatsapp = null;
@@ -3975,18 +4029,8 @@
             if (!numeroFinancieroValido(t.monto) || Number(t.monto)<=0 || !numeroFinancieroValido(t.fecha) || !Number.isFinite(new Date(Number(t.fecha)).getTime())) throw new Error('La fecha o el monto de la operación no son válidos.');
             saldo=saldoClienteEnCopia(t);
         } catch(e) { showToast(e.message, 'error'); return; }
-        const nombre=String(c.nombre || '').replace(/[\r\n\t]+/g,' ').trim().slice(0,120);
-        const ultimos=typeof t.numeroDestino==='string' && /\d{4}$/.test(t.numeroDestino) ? t.numeroDestino.slice(-4) : 'no disponible';
-        const referencia=typeof t.referenciaBpa==='string' && /^[A-Za-z0-9-]{1,80}$/.test(t.referenciaBpa) ? t.referenciaBpa : 'no disponible';
-        let mensaje=['Resumen de Gestor (no es el comprobante bancario original)',
-            'Cliente: ' + nombre,
-            'Fecha registrada: ' + fechaLocalISO(Number(t.fecha)) + (t.fechaFuenteBpa === 'recepcion' ? ' (recepción del SMS)' : t.fechaFuenteBpa === 'usuario' ? ' (indicada por usuario)' : ''),
-            'Monto: ' + Number(t.monto).toFixed(2) + ' CUP',
-            'Destino terminado en: ' + ultimos,
-            'Nro. transacción: ' + referencia,
-            'Saldo restante del cliente: ' + saldo + ' CUP',
-            '(Saldo de Gestor)',
-            'Verificá la acreditación en el banco.'].join('\n');
+        const nombre=nombreResumenWhatsapp(c);
+        let mensaje=resumenWhatsapp(t,c,saldo);
         const r=revisionWhatsapp={usuario:usuarioActual.id, id:t.id, version:JSON.stringify(t), clienteId:c.id, nombre:c.nombre, whatsapp:c.whatsapp, numero, grupo, grupoGuardado:c.grupoWhatsapp || '', enlaceGrupo};
         const solicitud=++solicitudWhatsapp;
         focoWhatsapp=foco;
@@ -4531,7 +4575,7 @@
                         <button class="btn-icono btn-editar-icono" data-action="edit-op" data-id="${t.id}" data-tipo="transferencia" title="Editar" aria-label="Editar transferencia">✏️</button>
                         <button class="btn-icono btn-copiar-icono" data-action="copy-transfer" data-id="${t.id}" title="Copiar mensaje adaptado" aria-label="Copiar mensaje adaptado">📋</button>
                         <button class="btn-icono btn-whatsapp" data-action="whatsapp-transfer" data-id="${esc(t.id)}" title="Preparar mensaje para el cliente" aria-label="Preparar WhatsApp para el cliente">💬 Cliente</button>
-                        <button class="btn-icono btn-whatsapp" data-action="whatsapp-grupo" data-id="${esc(t.id)}" title="Preparar mensaje para un grupo" aria-label="Preparar WhatsApp para un grupo">👥 Grupo</button>
+                        <a href="#" class="btn-icono btn-whatsapp" data-action="whatsapp-grupo" data-id="${esc(t.id)}" rel="noopener noreferrer" title="Copiar resumen y abrir grupo" aria-label="Copiar resumen y abrir grupo">👥 Grupo</a>
                         <button class="btn-icono btn-eliminar-icono" data-action="del-transfer" data-id="${t.id}" title="Eliminar" aria-label="Eliminar transferencia">🗑️</button>
                     </div>
                 </div>`;
@@ -5220,7 +5264,7 @@
             if (op.tipo === 'transferencia') {
                 acciones += '<button class="btn-icono btn-copiar-icono" data-action="copy-transfer" data-id="' + op.id + '" title="Copiar mensaje adaptado" aria-label="Copiar mensaje adaptado">📋</button>';
                 acciones += '<button class="btn-icono btn-whatsapp" data-action="whatsapp-transfer" data-id="' + esc(op.id) + '" title="Preparar mensaje para el cliente" aria-label="Preparar WhatsApp para el cliente">💬 Cliente</button>';
-                acciones += '<button class="btn-icono btn-whatsapp" data-action="whatsapp-grupo" data-id="' + esc(op.id) + '" title="Preparar mensaje para un grupo" aria-label="Preparar WhatsApp para un grupo">👥 Grupo</button>';
+                acciones += '<a href="#" class="btn-icono btn-whatsapp" data-action="whatsapp-grupo" data-id="' + esc(op.id) + '" rel="noopener noreferrer" title="Copiar resumen y abrir grupo" aria-label="Copiar resumen y abrir grupo">👥 Grupo</a>';
             }
             acciones += '<button class="btn-icono btn-eliminar-icono" data-action="' + (op.tipo === 'recibo' ? 'del-recibo' : 'del-transfer') + '" data-id="' + op.id + '" title="Eliminar" aria-label="Eliminar">🗑️</button>';
 
@@ -6508,7 +6552,7 @@
         $('revisarComprobanteManual').addEventListener('click', revisarComprobanteManual);
         $('confirmarComprobanteManual').addEventListener('click', confirmarComprobanteManual);
         $('whatsappComprobanteManual').addEventListener('click', e => prepararWhatsappTransferencia(e.currentTarget.dataset.id, e.currentTarget));
-        $('whatsappGrupoComprobanteManual').addEventListener('click', e => prepararWhatsappTransferencia(e.currentTarget.dataset.id, e.currentTarget, true));
+        $('whatsappGrupoComprobanteManual').addEventListener('click', e => abrirGrupoConCopia(e,e.currentTarget.dataset.id,e.currentTarget));
 
         $('recibirMonto').addEventListener('input', () => { actualizarCamposRecibo(); actualizarSaldoOperacionRecibir(); });
         $('recibirCliente').addEventListener('change', () => {
@@ -6732,7 +6776,7 @@
                 case 'del-transfer': eliminarTransferencia(id); break;
                 case 'copy-transfer': copiarMensajeTransferencia(id); break;
                 case 'whatsapp-transfer': prepararWhatsappTransferencia(id,el); break;
-                case 'whatsapp-grupo': prepararWhatsappTransferencia(id,el,true); break;
+                case 'whatsapp-grupo': abrirGrupoConCopia(e,id,el); break;
                 case 'share-comprobante': compartirComprobante(id, tipo); break;
                 case 'pdf-comprobante': pdfComprobante(id, tipo); break;
                 case 'del-finanza': eliminarFinanza(id); break;
