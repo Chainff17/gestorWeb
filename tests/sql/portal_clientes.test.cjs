@@ -38,7 +38,7 @@ const path = require('node:path');
       END $$;
       RESET ROLE;
       INSERT INTO public.gestor_snapshots(user_id,payload) VALUES ('00000000-0000-0000-0000-000000000001',
-       '{"clientes":[{"id":"a","nombre":"Ana","saldo":100,"nota":"SECRETO"},{"id":"b","nombre":"Beto","saldo":200}],"recibos":[{"clienteId":"a","monto":80,"comision":5,"neto":75,"fecha":1700000000000,"numeroOp":21,"nota":"PRIVADA"},{"clienteId":"a","monto":11,"fecha":1700000000002},{"clienteId":"a","monto":12,"fecha":1700000000003},{"clienteId":"b","monto":50}],"transferencias":[{"clienteId":"a","monto":25,"saldoAntes":100,"fecha":1700000000001,"numeroOp":22,"tipoDestino":"tarjeta","numeroDestino":"1111222233338899","banco":"BPA","referenciaBpa":"TEST-REF","nota":"SECRETO"},{"clienteId":"b","monto":99}],"finanzas":[{"monto":1234}]}');
+       '{"clientes":[{"id":"a","nombre":"Ana","saldo":100,"nota":"SECRETO","grupoWhatsapp":"https://chat.whatsapp.com/ABCDEFGHIJKLMNOPQRSTUV"},{"id":"b","nombre":"Beto","saldo":200}],"recibos":[{"clienteId":"a","monto":80,"comision":5,"neto":75,"fecha":1700000000000,"numeroOp":21,"nota":"PRIVADA"},{"clienteId":"a","monto":11,"fecha":1700000000002},{"clienteId":"a","monto":12,"fecha":1700000000003},{"clienteId":"b","monto":50}],"transferencias":[{"clienteId":"a","monto":25,"saldoAntes":100,"fecha":1700000000001,"numeroOp":22,"tipoDestino":"tarjeta","numeroDestino":"1111222233338899","banco":"BPA","referenciaBpa":"TEST-REF","nota":"SECRETO"},{"clienteId":"b","monto":99}],"finanzas":[{"monto":1234}]}');
       SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
       SET ROLE authenticated;
       DO $$ BEGIN
@@ -99,6 +99,7 @@ const path = require('node:path');
       RESET ROLE; SET ROLE authenticated;
       DO $$ DECLARE r jsonb; BEGIN
         r:=public.gestor_portal_cliente();
+        IF r::text LIKE '%ABCDEFGHIJKLMNOPQRSTUV%' OR r ? 'grupoWhatsapp' THEN RAISE EXCEPTION 'group invite leaked in portal'; END IF;
         IF public.gestor_contacto_para_cliente()->>'whatsapp' IS DISTINCT FROM '5351234567' OR public.gestor_contacto_para_cliente()->>'correo' IS DISTINCT FROM 'prueba@example.invalid' THEN RAISE EXCEPTION 'client contact missing'; END IF;
         IF r->>'nombre' IS DISTINCT FROM 'Ana' OR r->>'sincronizadoEn' IS NULL OR r ? 'saldo' OR r ? 'recientes' OR r ? 'movimientos' THEN RAISE EXCEPTION 'default must deny access %',r; END IF;
       END $$;
@@ -121,6 +122,7 @@ const path = require('node:path');
       RESET ROLE;
       SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false); SET ROLE authenticated;
       DO $$ DECLARE r jsonb:=public.gestor_portal_cliente(); BEGIN
+        IF r::text LIKE '%ABCDEFGHIJKLMNOPQRSTUV%' OR r ? 'grupoWhatsapp' THEN RAISE EXCEPTION 'group invite leaked in full portal'; END IF;
         IF (r->>'saldo')::numeric IS DISTINCT FROM 100 OR r ? 'recientes' OR r ? 'movimientos' THEN RAISE EXCEPTION 'balance-only leaked or failed %',r; END IF;
       END $$;
       RESET ROLE;
