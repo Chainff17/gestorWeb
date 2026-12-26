@@ -395,7 +395,7 @@ function run(label, fn) {
     const ids=()=>[...document.querySelectorAll('#listaHistorial [data-action="edit-op"]')].map(x=>x.dataset.id).join(',');
     const ordenAntes=ids();
     document.querySelector('[data-action="edit-op"][data-id="'+data.transferencias[0].id+'"]').click();
-    if (document.getElementById('modalMonto').readOnly || !document.getElementById('modalFecha').readOnly || !document.getElementById('modalCliente').disabled) throw new Error('campos de edición inesperados');
+    if (document.getElementById('modalMonto').readOnly || !document.getElementById('modalFecha').readOnly || document.getElementById('modalCliente').disabled) throw new Error('campos de edición inesperados');
     if (document.getElementById('modalSaldoDisponible').value !== '98.00') throw new Error('vista previa no es saldo histórico');
     // La fecha se mantiene intacta incluso si se manipula el DOM.
     document.getElementById('modalFecha').value='2020-01-01';

@@ -1926,8 +1926,8 @@
         <div class="modal">
             <h3 id="modalTitulo">✏️ Editar Operación</h3>
             <div class="form-group">
-                <label>Cliente</label>
-                <select id="modalCliente" disabled></select>
+                <label for="modalCliente">Cliente</label>
+                <select id="modalCliente"></select>
             </div>
             <div class="form-group">
                 <label for="modalMonto">Monto de la operación</label>
@@ -1940,7 +1940,7 @@
             <div class="form-group"><label for="modalNumero">Número de operación</label><input type="text" id="modalNumero" readonly></div>
             <div id="modalCamposExtra"></div>
             <div id="vistaAjuste" role="status" class="preview-box"></div>
-            <p style="font-size:.78rem;color:var(--text-secondary);margin:10px 0;">Podés corregir el monto y el saldo anterior. El número, tipo, cliente, fecha y posición de la operación se conservan.</p>
+            <p style="font-size:.78rem;color:var(--text-secondary);margin:10px 0;">Podés corregir el monto, el saldo anterior o el cliente. Para cambiar de cliente, guardá primero cualquier cambio de monto o saldo. Se conservan el número, el tipo, la fecha y la posición.</p>
             <div class="modal-actions">
                 <button class="btn-modal-cancel" id="modalCancelar">Cancelar</button>
                 <button class="btn-modal-save" id="modalGuardar">💾 Guardar</button>
@@ -3184,6 +3184,116 @@
             else if (vinculado) vinculado.monto = prestamo;
             else state.finanzas.push({id:generarId(), tipo:'gasto', monto:prestamo, clienteId:t.clienteId, fecha:t.fecha, descripcion:'Préstamo a ' + cliente.nombre, transferenciaId:t.id});
         });
+    }
+
+    // Reasignar solo el movimiento, nunca un ajuste manual ligado a él. Se
+    // recorren los saldos hacia atrás para no reescribir operaciones anteriores.
+    function prepararCambioCliente(tipo, op, destinoId) {
+        const origen=getCliente(op.clienteId), destino=getCliente(destinoId), ops=operacionesCronologicas();
+        const indice=ops.findIndex(x=>x.tipo===tipo && x.op.id===op.id);
+        if (!origen || !destino || origen.id===destino.id || indice<0 || state.clientes.filter(c=>c.id===origen.id).length!==1 || state.clientes.filter(c=>c.id===destino.id).length!==1) throw new Error('Seleccioná otro cliente válido y sin identificadores duplicados.');
+        if (!numeroFinancieroValido(origen.saldo) || !numeroFinancieroValido(destino.saldo)) throw new Error('Uno de los clientes tiene un saldo inválido.');
+        const numeros=new Set(), claves=new Set();
+        for (const item of ops) {
+            const n=Number(item.op.numeroOp), clave=item.tipo+'|'+item.op.id;
+            if (!item.op.id || claves.has(clave) || !Number.isSafeInteger(n) || n<=0 || numeros.has(n)) throw new Error('El orden histórico tiene números o identificadores ambiguos. Revisá los datos antes de cambiar el cliente.');
+            claves.add(clave); numeros.add(n);
+        }
+        if ((op.ajusteSaldo != null && (!numeroFinancieroValido(op.ajusteSaldo) || Number(op.ajusteSaldo)!==0)) || op.ajustePrevioSinDetalle || (op.historialAjustes != null && (!Array.isArray(op.historialAjustes) || op.historialAjustes.length))) throw new Error('Esta operación tiene un ajuste manual de saldo. No se puede cambiar de cliente sin revisar ese ajuste.');
+        if (op.historialCambiosCliente != null && !Array.isArray(op.historialCambiosCliente)) throw new Error('El historial de cambios de cliente es inválido.');
+        if (!numeroFinancieroValido(op.monto) || Number(op.monto)<=0 || (tipo==='recibo' && (!numeroFinancieroValido(op.neto) || Number(op.neto)<0))) throw new Error('El monto o el neto histórico de la operación es inválido.');
+        const efecto=tipo==='recibo' ? Number(op.neto) : -Number(op.monto);
+        const cerca=(a,b)=>Math.abs(a-b)<=Math.max(1e-7,Math.max(Math.abs(a),Math.abs(b))*1e-12);
+        function revisarPosteriores(cliente) {
+            let saldo=Number(cliente.saldo);
+            const transferencias=[];
+            for (let i=ops.length-1;i>indice;i--) {
+                const item=ops[i], x=item.op;
+                if (x.clienteId!==cliente.id) continue;
+                if (x.ajusteSaldo != null && !numeroFinancieroValido(x.ajusteSaldo)) throw new Error('Un ajuste posterior de '+cliente.nombre+' es inválido.');
+                const ajuste=Number(x.ajusteSaldo)||0;
+                if (item.tipo==='recibo') {
+                    if (!numeroFinancieroValido(x.neto) || Number(x.neto)<0) throw new Error('Un recibo posterior de '+cliente.nombre+' tiene neto inválido.');
+                    saldo-=Number(x.neto)+ajuste;
+                } else {
+                    if (!numeroFinancieroValido(x.saldoAntes) || !numeroFinancieroValido(x.monto) || Number(x.monto)<0 || !cerca(saldo,Number(x.saldoAntes)-Number(x.monto))) throw new Error('Los saldos posteriores de '+cliente.nombre+' no coinciden. Revisalos antes de cambiar el cliente.');
+                    transferencias.push(x); saldo=Number(x.saldoAntes)-ajuste;
+                }
+                if (!Number.isFinite(saldo)) throw new Error('El saldo histórico no se puede calcular con seguridad.');
+            }
+            return {saldo,transferencias};
+        }
+        const antiguos=revisarPosteriores(origen), nuevos=revisarPosteriores(destino);
+        if (tipo==='transferencia' && (!numeroFinancieroValido(op.saldoAntes) || !cerca(antiguos.saldo,Number(op.saldoAntes)-Number(op.monto)))) throw new Error('El saldo de esta transferencia no coincide con el historial del cliente. Revisalo antes de continuar.');
+        const saldoOrigen=Number(origen.saldo)-efecto, saldoDestino=Number(destino.saldo)+efecto;
+        if (![efecto,saldoOrigen,saldoDestino,nuevos.saldo,nuevos.saldo+efecto].every(Number.isFinite)) throw new Error('El saldo resultante no se puede calcular con seguridad.');
+        let comision=null, comisionSinVinculo=false;
+        if (tipo==='recibo') {
+            const vinculadas=state.finanzas.filter(f=>f.reciboId===op.id);
+            if (vinculadas.length>1 || vinculadas.some(f=>f.tipo!=='comision' || f.clienteId!==origen.id || f.transferenciaId || !numeroFinancieroValido(f.monto))) throw new Error('La comisión vinculada a este recibo es ambigua. Revisá Finanzas antes de continuar.');
+            comision=vinculadas[0] || null;
+            comisionSinVinculo=!comision && (!numeroFinancieroValido(op.comision) || Number(op.comision)!==0);
+        }
+        const revisiones=[];
+        const afectados=antiguos.transferencias.map(t=>({t,antes:Number(t.saldoAntes)-efecto,cliente:origen}))
+            .concat(nuevos.transferencias.map(t=>({t,antes:Number(t.saldoAntes)+efecto,cliente:destino})))
+            .concat(tipo==='transferencia' ? [{t:op,antes:nuevos.saldo,cliente:destino}] : []);
+        let prestamosSinVinculo=false;
+        const finanzasPorTransferencia=new Map();
+        for (const f of state.finanzas) if (f.transferenciaId) {
+            if (!finanzasPorTransferencia.has(f.transferenciaId)) finanzasPorTransferencia.set(f.transferenciaId,[]);
+            finanzasPorTransferencia.get(f.transferenciaId).push(f);
+        }
+        for (const item of afectados) {
+            const t=item.t, vinculados=finanzasPorTransferencia.get(t.id) || [];
+            if (!Number.isFinite(item.antes) || !Number.isFinite(item.antes-Number(t.monto)) || vinculados.length>1 || vinculados.some(f=>f.tipo!=='gasto' || f.clienteId!==t.clienteId || f.reciboId || !numeroFinancieroValido(f.monto) || Number(f.monto)<0)) throw new Error('Una transferencia afectada tiene un saldo o préstamo vinculado ambiguo. Revisá Finanzas antes de continuar.');
+            const vinculado=vinculados[0] || null;
+            if (!t.prestamoAutomatico && !vinculado) prestamosSinVinculo=true;
+            const monto=Math.max(0,-(item.antes-Number(t.monto)))-Math.max(0,-item.antes);
+            if (!Number.isFinite(monto)) throw new Error('El préstamo resultante no se puede calcular con seguridad.');
+            revisiones.push({...item,vinculado,monto});
+        }
+        return {tipo,op,origen,destino,efecto,saldoOrigen,saldoDestino,saldoDestinoAntes:nuevos.saldo,antiguos,nuevos,comision,comisionSinVinculo,prestamosSinVinculo,revisiones};
+    }
+    function detalleCambioCliente(plan) {
+        const {tipo,op,origen,destino,saldoOrigen,saldoDestino,saldoDestinoAntes,antiguos,nuevos,comisionSinVinculo,prestamosSinVinculo,revisiones}=plan;
+        const prestamos=revisiones.filter(x=>x.t.prestamoAutomatico || x.vinculado);
+        const cambios=prestamos.filter(x=>x.vinculado ? Number(x.vinculado.monto)!==x.monto : x.monto>0).length;
+        return 'Cambiar '+(tipo==='recibo'?'recibo':'transferencia')+' #'+op.numeroOp+' de '+origen.nombre+' a '+destino.nombre+'.'
+            +'\nSaldo actual de '+origen.nombre+': '+formatearMoneda(origen.saldo)+' → '+formatearMoneda(saldoOrigen)
+            +'\nSaldo actual de '+destino.nombre+': '+formatearMoneda(destino.saldo)+' → '+formatearMoneda(saldoDestino)
+            +'\nSaldo de '+destino.nombre+' antes de la operación: '+formatearMoneda(saldoDestinoAntes)
+            +'\nSaldo de '+destino.nombre+' después de la operación: '+formatearMoneda(saldoDestinoAntes+plan.efecto)
+            +'\nTransferencias posteriores afectadas: '+antiguos.transferencias.length+' del cliente original y '+nuevos.transferencias.length+' del nuevo.'
+            +'\nPréstamos vinculados o automáticos que cambian de importe: '+cambios+'.'
+            +(tipo==='recibo'?'\nLa comisión y el neto históricos se conservan; no se usa la comisión actual del nuevo cliente.':'')
+            +(comisionSinVinculo?'\nLa comisión antigua sin vínculo no se reasignará automáticamente. Revisá Finanzas.':'')
+            +(prestamosSinVinculo?'\nLos préstamos antiguos sin vínculo no se modificarán automáticamente. Revisá Finanzas.':'')
+            +'\nEl monto, la fecha, el número y la posición se conservan.';
+    }
+    function aplicarCambioCliente(plan) {
+        const {tipo,op,origen,destino,saldoOrigen,saldoDestino,comision,revisiones}=plan;
+        op.clienteId=destino.id; origen.saldo=saldoOrigen; destino.saldo=saldoDestino;
+        if (comision) {
+            comision.clienteId=destino.id;
+            if (comision.descripcion==='Comisión de '+origen.nombre) comision.descripcion='Comisión de '+destino.nombre;
+        }
+        for (const item of revisiones) {
+            const {t,antes,vinculado,monto,cliente}=item;
+            t.saldoAntes=antes;
+            if (!t.prestamoAutomatico && !vinculado) continue;
+            if (vinculado) {
+                vinculado.monto=monto;
+                if (t===op) {
+                    vinculado.clienteId=destino.id;
+                    if (vinculado.descripcion==='Préstamo a '+origen.nombre) vinculado.descripcion='Préstamo a '+destino.nombre;
+                }
+            } else if (monto>0) {
+                state.finanzas.push({id:generarId(),tipo:'gasto',monto,clienteId:cliente.id,fecha:t.fecha,descripcion:'Préstamo a '+cliente.nombre,transferenciaId:t.id});
+            }
+        }
+        if (!Array.isArray(op.historialCambiosCliente)) op.historialCambiosCliente=[];
+        op.historialCambiosCliente.push({fecha:new Date().toISOString(),dispositivo:identificadorDispositivo(),de:origen.id,a:destino.id});
     }
 
     // Completar solo números ausentes; conservar incluso duplicados históricos.
@@ -5431,11 +5541,12 @@
         if (!cliente) { showToast('El cliente de esta operación ya no existe.', 'error'); return; }
         const saldoAnterior = tipo === 'transferencia' ? Number(operacion.saldoAntes) : saldoAntesProyectado(operacion.clienteId, operacion.fecha, { ...operacion, tipo }) + (Number(operacion.ajusteSaldo) || 0);
         if (!Number.isFinite(saldoAnterior) || (tipo === 'transferencia' && !numeroFinancieroValido(operacion.saldoAntes))) { showToast('El saldo anterior es inválido; revisá los datos de esta operación.', 'error'); return; }
-        operacionEditando = Object.assign({}, operacion, { tipo, saldoAnteriorAlAbrir: saldoAnterior, snapshotAlAbrir: serializeState() });
+        operacionEditando = Object.assign({}, operacion, { tipo, saldoAnteriorAlAbrir: saldoAnterior, snapshotAlAbrir: serializeState(), usuarioAlAbrir: usuarioActual && usuarioActual.id });
         $('modalTitulo').textContent = tipo === 'recibo' ? '✏️ Editar recibo' : '✏️ Editar transferencia';
         const selectCliente = $('modalCliente'); selectCliente.innerHTML = '';
-        const opt = document.createElement('option'); opt.value = cliente.id; opt.textContent = cliente.nombre; selectCliente.appendChild(opt);
-        const montoInput = $('modalMonto'); montoInput.value = operacion.monto;
+        state.clientes.forEach(c => { const opt=document.createElement('option'); opt.value=c.id; opt.textContent=c.nombre + (c.archivado ? ' · Archivado' : ''); selectCliente.appendChild(opt); });
+        selectCliente.value=cliente.id;
+        const montoInput = $('modalMonto'); montoInput.disabled = false; montoInput.value = operacion.monto;
         $('modalFecha').value = fechaLocalISO(operacion.fecha); $('modalNumero').value = '#' + operacion.numeroOp;
         $('modalCamposExtra').innerHTML = (tipo === 'recibo' ? `
             <div class="form-group"><label for="modalComision">Comisión del recibo</label>
@@ -5443,7 +5554,7 @@
                 <div id="avisoComisionEdicion" class="hint"></div></div>` : '') + `
             <div class="form-group"><label for="modalSaldoDisponible">Saldo anterior a esta operación</label>
                 <input type="number" id="modalSaldoDisponible" step="0.01" inputmode="decimal">
-                <div class="hint">Si cambiás este saldo, se registra un ajuste antes de la operación.</div></div>
+                <div class="hint" id="ayudaSaldoEdicion">Si cambiás este saldo, se registra un ajuste antes de la operación.</div></div>
             <div class="form-group" style="background:var(--bg-card-alt); padding:8px; border-radius:var(--radius-sm); text-align:center; font-weight:500;"><span id="modalSaldoRestante"></span></div>`;
         const saldoInput = $('modalSaldoDisponible'), comisionInput = $('modalComision');
         saldoInput.value = saldoAnterior.toFixed(2);
@@ -5491,17 +5602,49 @@
         montoInput.oninput = () => recalc(true);
         saldoInput.addEventListener('input', () => { saldoInput.dataset.modificado = 'true'; recalc(false); });
         if (comisionInput) comisionInput.addEventListener('input', () => { comisionInput.dataset.manual = 'true'; recalc(false); });
+        selectCliente.onchange = () => {
+            if (saldoInicioOculto) { cerrarModal(); showToast('Mostrá los saldos en Inicio para editar.', 'info'); return; }
+            const cambio=selectCliente.value!==operacion.clienteId;
+            const montoEditado=montoInput.value.trim()==='' || Number(montoInput.value)!==montoOriginal;
+            const saldoEditado=saldoInput.dataset.modificado==='true' && (saldoInput.value.trim()==='' || Number(saldoInput.value)!==Number(saldoAnterior.toFixed(2)));
+            const comisionEditada=comisionInput && comisionInput.dataset.manual==='true' && (comisionInput.value.trim()==='' || !numeroFinancieroValido(operacion.comision) || Number(comisionInput.value)!==comisionOriginal);
+            if (cambio && (montoEditado || saldoEditado || comisionEditada)) { selectCliente.value=operacion.clienteId; showToast('Guardá primero los cambios de monto, comisión o saldo; después cambiá el cliente.', 'info'); return; }
+            montoInput.disabled=saldoInput.disabled=cambio; if (comisionInput) comisionInput.disabled=cambio;
+            $('ayudaSaldoEdicion').textContent=cambio ? 'Este campo muestra el saldo del cliente original. El saldo del nuevo cliente se muestra en la vista previa.' : 'Si cambiás este saldo, se registra un ajuste antes de la operación.';
+            if (!cambio) { recalc(false); return; }
+            $('modalSaldoRestante').textContent='';
+            try { $('vistaAjuste').textContent=detalleCambioCliente(prepararCambioCliente(tipo,operacion,selectCliente.value)); }
+            catch(error) { $('vistaAjuste').textContent=error.message; }
+        };
         recalc(false); $('modalEditar').classList.add('open');
     }
 
     function guardarEdicion() {
         if (!operacionEditando) return;
+        if (saldoInicioOculto) { cerrarModal(); showToast('Mostrá los saldos en Inicio para editar.', 'info'); return; }
         if (serializeState() !== operacionEditando.snapshotAlAbrir) { showToast('Los datos cambiaron. Cerrá y abrí la operación nuevamente.', 'error'); return; }
         const tipo = operacionEditando.tipo;
         const operacion = tipo === 'recibo' ? state.recibos.find(r => r.id === operacionEditando.id) : state.transferencias.find(t => t.id === operacionEditando.id);
         if (!operacion) { cerrarModal(); showToast('La operación ya no existe.', 'error'); return; }
         const saldoActual = tipo === 'transferencia' ? Number(operacion.saldoAntes) : saldoAntesProyectado(operacion.clienteId, operacion.fecha, { ...operacion, tipo }) + (Number(operacion.ajusteSaldo) || 0);
         if (operacion.clienteId !== operacionEditando.clienteId || operacion.numeroOp !== operacionEditando.numeroOp || operacion.fecha !== operacionEditando.fecha || operacion.monto !== operacionEditando.monto || operacion.neto !== operacionEditando.neto || saldoActual !== operacionEditando.saldoAnteriorAlAbrir) { showToast('Los datos cambiaron. Cerrá y abrí la operación nuevamente.', 'error'); return; }
+        if ($('modalCliente').value!==operacion.clienteId) {
+            if (registroSmsEnCurso) { showToast('Esperá a que termine el registro del comprobante antes de cambiar el cliente.', 'info'); return; }
+            const importeEditado=$('modalMonto').value.trim()==='' || Number($('modalMonto').value)!==Number(operacion.monto);
+            const saldoCampo=$('modalSaldoDisponible'), saldoEditado=saldoCampo.dataset.modificado==='true' && (saldoCampo.value.trim()==='' || Number(saldoCampo.value)!==Number(saldoActual.toFixed(2)));
+            const comCampo=$('modalComision'), comisionEditada=comCampo && comCampo.dataset.manual==='true' && (comCampo.value.trim()==='' || !numeroFinancieroValido(operacion.comision) || Number(comCampo.value)!==Number(operacion.comision));
+            if (importeEditado || saldoEditado || comisionEditada) { showToast('Guardá primero los cambios de monto, comisión o saldo; después cambiá el cliente.', 'info'); return; }
+            if (!usuarioActual || usuarioActual.id!==operacionEditando.usuarioAlAbrir || hayConflicto) { showToast('Revisá la sesión y los conflictos de sincronización antes de cambiar el cliente.', 'error'); return; }
+            let plan;
+            try { plan=prepararCambioCliente(tipo,operacion,$('modalCliente').value); }
+            catch(error) { showToast(error.message, 'error'); return; }
+            if (!confirm(detalleCambioCliente(plan)+'\n\n¿Confirmás el cambio de cliente?')) return;
+            if (!usuarioActual || usuarioActual.id!==operacionEditando.usuarioAlAbrir || hayConflicto || registroSmsEnCurso || $('modalCliente').value!==plan.destino.id || serializeState()!==operacionEditando.snapshotAlAbrir) { showToast('Los datos cambiaron. Cerrá y abrí la operación nuevamente.', 'error'); return; }
+            const respaldo=serializeState();
+            try { aplicarCambioCliente(plan); }
+            catch (_) { aplicarPayload(JSON.parse(respaldo)); cerrarModal(); refresh(); showToast('No se pudo aplicar el cambio; no se guardó ninguna modificación.', 'error'); return; }
+            persist(); refresh(); cerrarModal(); showToast('Cliente de la operación actualizado; revisá la sincronización.', 'success'); return;
+        }
         const saldoInput = $('modalSaldoDisponible'), saldoTexto = saldoInput.value.trim(), saldoIndicado = Number(saldoTexto);
         const montoTexto = $('modalMonto').value.trim(), monto = Number(montoTexto), comisionInput = $('modalComision');
         if (!saldoTexto || !Number.isFinite(saldoIndicado)) { showToast('Ingresá un saldo anterior válido.', 'error'); return; }
