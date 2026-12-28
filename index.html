@@ -4068,10 +4068,11 @@
             if (!numeroFinancieroValido(t.monto) || Number(t.monto)<=0 || !numeroFinancieroValido(t.fecha) || !Number.isFinite(new Date(Number(t.fecha)).getTime())) throw new Error('La fecha o el monto de la operación no son válidos.');
             saldo=saldoClienteEnCopia(t);
         } catch (error) { cancelar(); showToast(error.message, 'error'); return; }
-        const adaptado=formatoComprobanteManual(t);
-        const mensaje=adaptado ? 'Cliente: ' + nombreResumenWhatsapp(c) + '\n' + adaptado : resumenWhatsapp(t,c,saldo);
+        const mensaje=formatoComprobanteManual(t);
+        // El SMS en la nube requiere una consulta: revisar y copiar en un segundo gesto.
+        if (!mensaje) { cancelar(); prepararWhatsappTransferencia(id,enlace,true); return; }
         const version=JSON.stringify(t), usuario=usuarioActual.id, nombre=c.nombre, grupoAnterior=c.grupoWhatsapp;
-        const aviso='Se copiará este ' + (adaptado ? 'comprobante BPA adaptado (no el SMS bancario original)' : 'resumen de Gestor (no el SMS bancario original)') + ' y se abrirá el enlace de grupo del cliente. Verificá el nombre del grupo en WhatsApp; todos sus integrantes podrán ver lo que pegues. Respondé a la orden y enviá el mensaje manualmente.\n\n' + mensaje + '\n\n¿Copiar y abrir el grupo?';
+        const aviso='Se copiará este comprobante BPA adaptado (no el SMS bancario original) y se abrirá el enlace de grupo del cliente. Verificá el nombre del grupo en WhatsApp; todos sus integrantes podrán ver lo que pegues. Respondé a la orden y enviá el mensaje manualmente.\n\n' + mensaje + '\n\n¿Copiar y abrir el grupo?';
         if (!confirm(aviso)) { cancelar(); return; }
         const vigente=()=>!!(usuarioActual && usuarioActual.id===usuario && !hayConflicto && !saldoInicioOculto && state.transferencias.find(x=>x.id===id)===t && JSON.stringify(t)===version && getCliente(t.clienteId)===c && c.nombre===nombre && c.grupoWhatsapp===grupoAnterior);
         if (!vigente()) { cancelar(); showToast('El cliente, grupo u operación cambiaron. Revisá nuevamente.', 'error'); return; }
@@ -4106,6 +4107,17 @@
             && lineas.filter(linea=>/^Ordenante:/i.test(linea)).length<=1
             && lineas.filter(linea=>/^Saldo restante:/i.test(linea)).length===1;
     }
+    // Solo se comparte un original que coincide con los datos de la operación.
+    function adaptarComprobanteCompartible(t, data) {
+        if (!data || !numeroFinancieroValido(data.monto) || Number(data.monto)!==Number(t.monto) || !originalSeguroWhatsapp(data.texto_original,t.tipoDestino)) return null;
+        try {
+            const analizado=analizarComprobanteManual(data.texto_original,fechaLocalISO(Number(t.fecha)));
+            if ((analizado.tipo==='tarjeta' && !analizado.beneficiario_enmascarado) || !operacionSimilarBancaria(t,datosSimilaresSms(analizado))) return null;
+            const limpio=data.texto_original.replace(/^[ \t]*Ordenante:[^\r\n]*(?:\r?\n|$)/gim,'')
+                .replace(/(^[ \t]*Beneficiario:[ \t]*)[0-9Xx*]{8,24}/gim, (_, etiqueta)=>etiqueta + analizado.beneficiario_enmascarado);
+            return adaptarSaldoSms(limpio,t);
+        } catch (_) { return null; }
+    }
     function datosWhatsappVigentes(r) {
         const t=r && state.transferencias.find(x=>x.id===r.id), c=r && getCliente(r.clienteId);
         return !!(r && usuarioActual && usuarioActual.id===r.usuario && !hayConflicto && !saldoInicioOculto && t && c && JSON.stringify(t)===r.version && c.nombre===r.nombre && c.whatsapp===r.whatsapp && (!r.grupo || (c.grupoWhatsapp || '')===r.grupoGuardado));
@@ -4134,27 +4146,27 @@
         $('destinoWhatsapp').textContent=grupo ? 'Cliente: ' + nombre + (enlaceGrupo ? '\nDestino: enlace de grupo guardado; verificá el nombre en WhatsApp' : '\nDestino: elegí el grupo en WhatsApp') : 'Cliente: ' + nombre + '\nWhatsApp: +' + numero;
         $('avisoWhatsapp').textContent=grupo ? (enlaceGrupo ? 'Copiá el mensaje y abrí el grupo. Verificá su nombre en WhatsApp, respondé a la orden, pegá el texto y envialo. Todos los integrantes verán el mensaje. El enlace puede abrir una invitación.' : 'Elegí y verificá el grupo en WhatsApp. Todos sus integrantes podrán ver los datos del mensaje. Al abrir WhatsApp se compartirán con ese servicio; vos decidís si enviarlo. Para responder a una orden específica, guardá el enlace del grupo en la ficha del cliente.') : 'Verificá el número y el mensaje: podrían contener datos bancarios. Al abrir WhatsApp se compartirán con ese servicio; vos decidís si enviarlo.';
         $('estadoWhatsapp').textContent='Preparando mensaje…'; $('modalWhatsapp').classList.add('open'); $('cancelarWhatsapp').focus();
-        let adaptado=false;
+        let adaptado=false, errorConsulta=false;
         const copiaManual=formatoComprobanteManual(t);
         if (copiaManual) { mensaje=copiaManual; adaptado=true; }
         if (!adaptado && t.smsBpaId && sb && navigator.onLine) {
             try {
                 const {data,error}=await sb.from('gestor_sms_bpa').select('texto_original,monto').eq('id',t.smsBpaId).eq('user_id',r.usuario).maybeSingle();
                 if (error) throw error;
-                if (data && numeroFinancieroValido(data.monto) && Number(data.monto)===Number(t.monto) && originalSeguroWhatsapp(data.texto_original,t.tipoDestino)) {
-                    const analizado=analizarComprobanteManual(data.texto_original,fechaLocalISO(Number(t.fecha)));
-                    if (operacionSimilarBancaria(t,datosSimilaresSms(analizado))) {
-                        const limpio=data.texto_original.replace(/^[ \t]*Ordenante:[^\r\n]*(?:\r?\n|$)/gim,'')
-                            .replace(/(^[ \t]*Beneficiario:[ \t]*)[0-9Xx*]{8,24}/gim, (_, etiqueta)=>etiqueta + analizado.beneficiario_enmascarado);
-                        mensaje=adaptarSaldoSms(limpio,t); adaptado=true;
-                    }
-                }
-            } catch (_) { /* Sin original seguro, se conserva el resumen interno. */ }
+                const copia=adaptarComprobanteCompartible(t,data);
+                if (copia) { mensaje=copia; adaptado=true; }
+            } catch (_) { errorConsulta=true; }
         }
         if (solicitud!==solicitudWhatsapp) return;
         if (!datosWhatsappVigentes(r)) { cerrarWhatsappTransferencia(); showToast('El cliente o la operación cambiaron. Revisá el mensaje nuevamente.', 'error'); return; }
+        if (grupo && !adaptado) {
+            $('estadoWhatsapp').textContent = errorConsulta || (t.smsBpaId && (!navigator.onLine || !sb))
+                ? 'No se pudo consultar el comprobante. Revisá la conexión e intentá nuevamente.'
+                : 'No hay un comprobante original seguro disponible para esta transferencia. No se enviará un resumen.';
+            $('mensajeWhatsapp').textContent = '';
+            return;
+        }
         $('estadoWhatsapp').textContent=adaptado ? 'SMS BPA adaptado con el saldo del cliente en Gestor; se omite la tarjeta ordenante. El SMS no prueba la acreditación.' : 'Se usará un resumen interno de Gestor, no el SMS original; no se pudo verificar un original compatible.';
-        if (grupo && adaptado) mensaje='Cliente: ' + nombre + '\n' + mensaje;
         $('mensajeWhatsapp').textContent=mensaje;
         r.mensaje=mensaje; r.url=enlaceGrupo || ('https://wa.me/' + (grupo ? '' : numero) + '?text=' + encodeURIComponent(mensaje));
         if (grupo && enlaceGrupo) {
@@ -5960,7 +5972,7 @@
                     if (!actual || actual.smsBpaId !== t.smsBpaId) { showToast('La operación cambió. Volvé a intentar.', 'error'); return; }
                     if (!numeroFinancieroValido(data.monto) || !numeroFinancieroValido(actual.monto) || Number(data.monto) !== Number(actual.monto)) { showToast('El importe de la operación difiere del SMS. Revisalo antes de copiar.', 'error'); return; }
                     let adaptado;
-                    try { adaptado = adaptarSaldoSms(data.texto_original, actual); }
+                    try { adaptado = adaptarComprobanteCompartible(actual, data) || adaptarSaldoSms(data.texto_original, actual); }
                     catch (e) { showToast(e.message, 'error'); return; }
                     if (JSON.stringify(actual) !== version) { showToast('La operación cambió. Volvé a intentar.', 'error'); return; }
                     await copiarMensajeDirecto(adaptado, id, sesionId, version, clienteNombre, solicitud);
