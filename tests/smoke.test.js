@@ -249,7 +249,6 @@ function run(label, fn) {
     document.getElementById('btnRegistrarTransferencia').click();
     if (JSON.parse(window.localStorage.getItem('gestor_cloud_kpppgkamkglfmjshpnwv_uid-test-123')).transferencias.length !== antes.transferencias.length) throw new Error('aceptó monto inválido');
     document.getElementById('transferirMonto').value = '50';
-    document.getElementById('referenciaTransferencia').value = 'TX-PRUEBA';
     let confirmaciones = 0;
     const confirmar = window.confirm;
     window.confirm = () => { confirmaciones++; return false; };
@@ -634,16 +633,13 @@ function run(label, fn) {
     document.getElementById('cerrarEstadoSync').click();
   });
 
-  run('Aviso de posible duplicado no bloquea transferencia', () => {
+  run('Transferencia manual sin referencia informa el límite de duplicados', () => {
     irSeccion('operaciones'); document.getElementById('btnMostrarTransferir').click();
     const data=JSON.parse(window.localStorage.getItem('gestor_cloud_kpppgkamkglfmjshpnwv_uid-test-123')); const t=data.transferencias[0];
     document.getElementById('transferirCliente').value=t.clienteId; document.getElementById('transferirCliente').dispatchEvent(new window.Event('change'));
     const dest=document.getElementById('numeroDestino'); dest.value=t.numeroDestino; dest.dispatchEvent(new window.Event('input'));
     const m=document.getElementById('transferirMonto'); m.value=t.monto; m.dispatchEvent(new window.Event('input'));
-    const ref=document.getElementById('referenciaTransferencia');
-    if (!document.getElementById('avisoDuplicadoTransferencia').hidden) throw new Error('avisó sin referencia');
-    ref.value=t.referenciaBpa; ref.dispatchEvent(new window.Event('input'));
-    if (document.getElementById('avisoDuplicadoTransferencia').hidden) throw new Error('no avisa duplicado');
+    if (document.getElementById('referenciaTransferencia') || !document.getElementById('sub-transferir').textContent.includes('no se pueden comprobar duplicados')) throw new Error('no se informó el límite');
     let calls=0; const previous=window.confirm; window.confirm=()=>{calls++; return false};
     try {document.getElementById('btnRegistrarTransferencia').click()} finally {window.confirm=previous}
     if (calls || JSON.parse(window.localStorage.getItem('gestor_cloud_kpppgkamkglfmjshpnwv_uid-test-123')).transferencias.length!==data.transferencias.length+1) throw new Error('bloqueó o confirmó transferencia');

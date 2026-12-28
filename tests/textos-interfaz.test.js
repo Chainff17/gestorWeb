@@ -13,9 +13,10 @@ for (const [id, texto] of Object.entries({
 for (const titulo of ['Clientes','Nueva operación','Saldos','Historial','Finanzas','Respaldo y datos'])
   assert([...d.querySelectorAll('.page-heading h1')].some(el => el.textContent === titulo), titulo);
 assert.equal(d.querySelectorAll('.sheet-action small, .page-heading p, .home-heading p, #authSubtitle').length, 0);
+assert.equal(d.querySelectorAll('#sub-transferir #smsBpa, #sub-transferir #referenciaTransferencia').length, 0);
 for (const texto of ['Registrar un nuevo recibo','Revisar y asignar comprobantes','Todos tus movimientos en un solo lugar.','Tu gestión, más simple.'])
   assert(!d.body.textContent.includes(texto), texto);
-for (const id of ['resultadoSmsBpa','estadoSmsPendientes','detalleRevisarSms','avisoDuplicadoTransferencia','resumenHistorialFiltrado','detalleComprobanteManual','detalleRespaldo','estadoWhatsapp'])
+for (const id of ['estadoSmsPendientes','detalleRevisarSms','resumenHistorialFiltrado','detalleComprobanteManual','detalleRespaldo','estadoWhatsapp'])
   assert(d.getElementById(id), id);
 assert.match(d.getElementById('modalRespaldo').textContent, /reemplaza.*datos actuales.*copia/i);
 assert.match(d.getElementById('avisoWhatsapp').textContent, /datos bancarios.*compartirán/s);
