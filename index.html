@@ -2315,7 +2315,7 @@
                 <div class="form-group"><label for="textoComprobanteManual">Mensaje original</label><textarea id="textoComprobanteManual" rows="6" maxlength="4000" autocomplete="off" placeholder="Pegá el mensaje completo aquí"></textarea></div>
                 <div class="form-group"><label for="clienteComprobanteManual">Cliente al que corresponde</label><select id="clienteComprobanteManual"><option value="">Elegir cliente</option></select></div>
                 <div class="form-group"><label for="fechaComprobanteManual">Fecha de la recarga (solo monedero)</label><input type="date" id="fechaComprobanteManual"></div>
-                <p class="hint">El saldo del SMS es de la tarjeta, no del cliente. El SMS y el saldo de tarjeta no se guardan. Si se interrumpe, revisá Pendientes y el historial antes de reintentar.</p>
+                <p class="hint">Se sincroniza una copia adaptada sin saldo de tarjeta ni ordenante y se incluye en respaldos. Si se interrumpe, revisá Pendientes y el historial.</p>
                 <button type="button" class="btn-small btn-secondary" id="revisarComprobanteManual">Revisar comprobante</button>
                 <p id="detalleComprobanteManual" class="sms-detail" role="status" aria-live="polite" style="white-space:pre-line; overflow-wrap:anywhere"></p>
                 <button type="button" class="btn-small btn-primary" id="confirmarComprobanteManual" hidden>Confirmar y registrar</button>
@@ -2360,15 +2360,6 @@
 
             <div id="sub-transferir" class="card" style="display:none;">
                 <h3 style="margin-bottom:10px;">📤 Registrar Transferencia</h3>
-                <details class="sms-review" style="margin-bottom:12px;">
-                    <summary>Revisar SMS de Transfermóvil (BPA)</summary>
-                    <p class="hint">El SMS no se guarda. No pegues PIN ni claves.</p>
-                    <div class="form-group"><label for="smsBpa">Texto del SMS</label><textarea id="smsBpa" rows="5" maxlength="4000" autocomplete="off" placeholder="Pegá aquí el comprobante"></textarea></div>
-                    <button type="button" class="btn-small btn-secondary" id="analizarSmsBpa">Analizar SMS</button>
-                    <p id="resultadoSmsBpa" class="hint" role="status" aria-live="polite"></p>
-                    <button type="button" class="btn-small btn-secondary" id="usarSmsBpa" hidden>Usar monto y fecha en el formulario</button>
-                    <p class="hint">Verificá la acreditación en el banco.</p>
-                </details>
                 <div class="form-group">
                     <label>Cliente</label>
                     <input type="search" id="buscarClienteTransferir" placeholder="Buscar cliente" aria-label="Buscar cliente para transferencia" autocomplete="off">
@@ -2388,11 +2379,6 @@
                     <div id="tipoDetectado" class="badge-detectado" style="display:none;"></div>
                 </div>
                 <div class="form-group">
-                    <label for="referenciaTransferencia">Número de transacción (opcional)</label>
-                    <input type="text" id="referenciaTransferencia" maxlength="80" autocomplete="off" placeholder="Número o referencia del comprobante">
-
-                </div>
-                <div class="form-group">
                     <label>Monto a transferir</label>
                     <input type="number" id="transferirMonto" placeholder="0.00" step="0.01" min="0" inputmode="decimal" autofocus>
                 </div>
@@ -2410,7 +2396,7 @@
                     <span id="transferirSaldoRestante">Saldo restante: $0.00</span>
                 </div>
                 <div class="aviso-negativo" id="avisoSaldoNegativo">⚠️ Saldo negativo. Se usará dinero propio.</div>
-                <p id="avisoDuplicadoTransferencia" class="hint" role="status" hidden></p>
+                <p class="hint">Sin número de transacción no se pueden comprobar duplicados bancarios en esta opción.</p>
                 <div style="display:flex; gap:6px; margin-top:4px;">
                     <button class="btn-primary" id="btnRegistrarTransferencia" style="flex:1;">Registrar Transferencia</button>
                     <button class="btn-small btn-secondary" id="btnDictarMontoTransferir" title="Dictar monto" style="font-size:1.2rem; padding:8px 12px;">🎤</button>
@@ -2615,7 +2601,7 @@
                 <p id="estadoRespaldo" style="font-size:.78rem;color:var(--text-secondary);line-height:1.5;margin:10px 0"></p>
                 <button class="btn-small btn-primary" id="btnSyncNow" style="width:100%; margin-bottom:6px;">☁️ Sincronizar ahora</button>
                 <button class="btn-small btn-secondary" id="btnInstalarApp" type="button" style="width:100%;margin-bottom:6px">📲 Instalar Gestor</button>
-                <p class="hint">El respaldo incluye datos y notas; no incluye SMS originales ni preferencias.</p>
+                <p class="hint">El respaldo incluye datos, notas y comprobantes adaptados; no incluye SMS originales ni preferencias.</p>
                 <button class="btn-small btn-success" id="btnExportarJSON" style="width:100%; margin-bottom:6px;">📤 Exportar JSON</button>
                 <p class="hint">Las copias locales pueden pertenecer a otra cuenta o estar desactualizadas.</p>
                 <button class="btn-small btn-secondary" type="button" id="btnVerCopiasLocales" style="width:100%; margin-bottom:6px;">📱 Revisar copias anteriores de este dispositivo</button><div id="listaCopiasLocales"></div>
@@ -3488,7 +3474,7 @@
             email: user.email || '',
             username: (user.user_metadata && user.user_metadata.username) || (user.email || '').split('@')[0] || 'Usuario'
         };
-        $('referenciaTransferencia').value=''; limpiarComprobanteManual(true);
+        limpiarComprobanteManual(true);
         aplicarPayload({}); // limpiar datos del usuario anterior
         solicitudSms++; smsPendientes=[]; consultaSmsVigente=false; ordenSmsBloqueado=false; $('clienteSmsOrden').value=''; $('listaSmsPendientes').replaceChildren(); renderAsignacionSmsOrden();
         $('usuarioBadge').textContent = '👤 ' + usuarioActual.username;
@@ -3512,7 +3498,7 @@
         solicitudAvisoSms++; $('textoAvisoSms').textContent = 'Consultá los comprobantes BPA pendientes.';
         solicitudSms++; solicitudSeguimientoSms++; smsPendientes = []; consultaSmsVigente=false; ordenSmsBloqueado=false; $('clienteSmsOrden').value=''; $('listaSmsPendientes').replaceChildren(); renderAsignacionSmsOrden(); $('estadoSmsPendientes').textContent = 'Pulsa actualizar para consultar.';
         $('referenciaSeguimientoSms').value = ''; $('resultadoSeguimientoSms').textContent = ''; $('filtroSmsFecha').value = ''; $('filtroSmsTipo').value = 'todos'; $('filtroSmsBusqueda').value = ''; $('resultadoFiltroSms').textContent = '';
-        $('smsBpa').value = ''; $('referenciaTransferencia').value=''; limpiarAnalisisSmsBpa(); limpiarComprobanteManual(true);
+        limpiarComprobanteManual(true);
         cerrarAccesoCliente(); cerrarRevisarSms(); cerrarVistaMensaje(); cerrarWhatsappTransferencia(); cerrarNotaOperacion(); cerrarRespaldo(); cerrarFicha(); cerrarImportacion(); $('modalEstadoSync').classList.remove('open'); $('listaCopias').replaceChildren(); $('listaCopiasLocales').replaceChildren(); mostrandoArchivados = false;
         preferenciasActuales = null; preferenciasPendientes = false; versionPreferencias++;
         clearInterval(tasasTimer); tasasTimer = null; tasasActuales = null; solicitudTasas++;
@@ -4082,8 +4068,10 @@
             if (!numeroFinancieroValido(t.monto) || Number(t.monto)<=0 || !numeroFinancieroValido(t.fecha) || !Number.isFinite(new Date(Number(t.fecha)).getTime())) throw new Error('La fecha o el monto de la operación no son válidos.');
             saldo=saldoClienteEnCopia(t);
         } catch (error) { cancelar(); showToast(error.message, 'error'); return; }
-        const mensaje=resumenWhatsapp(t,c,saldo), version=JSON.stringify(t), usuario=usuarioActual.id, nombre=c.nombre, grupoAnterior=c.grupoWhatsapp;
-        const aviso='Se copiará este resumen de Gestor (no el SMS bancario original) y se abrirá el enlace de grupo del cliente. Verificá el nombre del grupo en WhatsApp; todos sus integrantes podrán ver lo que pegues. Respondé a la orden y enviá el mensaje manualmente.\n\n' + mensaje + '\n\n¿Copiar y abrir el grupo?';
+        const adaptado=formatoComprobanteManual(t);
+        const mensaje=adaptado ? 'Cliente: ' + nombreResumenWhatsapp(c) + '\n' + adaptado : resumenWhatsapp(t,c,saldo);
+        const version=JSON.stringify(t), usuario=usuarioActual.id, nombre=c.nombre, grupoAnterior=c.grupoWhatsapp;
+        const aviso='Se copiará este ' + (adaptado ? 'comprobante BPA adaptado (no el SMS bancario original)' : 'resumen de Gestor (no el SMS bancario original)') + ' y se abrirá el enlace de grupo del cliente. Verificá el nombre del grupo en WhatsApp; todos sus integrantes podrán ver lo que pegues. Respondé a la orden y enviá el mensaje manualmente.\n\n' + mensaje + '\n\n¿Copiar y abrir el grupo?';
         if (!confirm(aviso)) { cancelar(); return; }
         const vigente=()=>!!(usuarioActual && usuarioActual.id===usuario && !hayConflicto && !saldoInicioOculto && state.transferencias.find(x=>x.id===id)===t && JSON.stringify(t)===version && getCliente(t.clienteId)===c && c.nombre===nombre && c.grupoWhatsapp===grupoAnterior);
         if (!vigente()) { cancelar(); showToast('El cliente, grupo u operación cambiaron. Revisá nuevamente.', 'error'); return; }
@@ -4147,7 +4135,9 @@
         $('avisoWhatsapp').textContent=grupo ? (enlaceGrupo ? 'Copiá el mensaje y abrí el grupo. Verificá su nombre en WhatsApp, respondé a la orden, pegá el texto y envialo. Todos los integrantes verán el mensaje. El enlace puede abrir una invitación.' : 'Elegí y verificá el grupo en WhatsApp. Todos sus integrantes podrán ver los datos del mensaje. Al abrir WhatsApp se compartirán con ese servicio; vos decidís si enviarlo. Para responder a una orden específica, guardá el enlace del grupo en la ficha del cliente.') : 'Verificá el número y el mensaje: podrían contener datos bancarios. Al abrir WhatsApp se compartirán con ese servicio; vos decidís si enviarlo.';
         $('estadoWhatsapp').textContent='Preparando mensaje…'; $('modalWhatsapp').classList.add('open'); $('cancelarWhatsapp').focus();
         let adaptado=false;
-        if (t.smsBpaId && sb && navigator.onLine) {
+        const copiaManual=formatoComprobanteManual(t);
+        if (copiaManual) { mensaje=copiaManual; adaptado=true; }
+        if (!adaptado && t.smsBpaId && sb && navigator.onLine) {
             try {
                 const {data,error}=await sb.from('gestor_sms_bpa').select('texto_original,monto').eq('id',t.smsBpaId).eq('user_id',r.usuario).maybeSingle();
                 if (error) throw error;
@@ -4581,13 +4571,6 @@
         const tipo=item.tipo==='monedero'?'monedero':item.tipo==='tarjeta'?'tarjeta':null;
         return {tipo,monto:item.monto,fecha:item.fecha,referencia:item.referencia,beneficiario:tipo==='monedero'?item.destino_completo:item.beneficiario_enmascarado};
     }
-    function actualizarAvisosDuplicados() {
-        const candidato={tipo:$('numeroDestino').dataset.tipoDetectado,beneficiario:$('numeroDestino').dataset.numeroLimpio || '',monto:val('transferirMonto'),fecha:val('transferirFecha') || hoyISO(),referencia:val('referenciaTransferencia')};
-        const coincide=state.transferencias.some(op=>operacionSimilarBancaria(op,candidato));
-        const aviso=$('avisoDuplicadoTransferencia'); aviso.hidden=!coincide;
-        aviso.textContent=coincide?'⚠️ Ya existe una transferencia con la misma fecha, monto, número de transacción y beneficiario visible. Revisala: los números enmascarados no prueban que sea el mismo destino.':' ';
-    }
-
     function rangoHoy() {
         const now = new Date();
         const inicio = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
@@ -4720,7 +4703,6 @@
         recalcularSaldos(iniciales, [clienteId]);
         persist();
         $('recibirMonto').value = '';
-        actualizarAvisosDuplicados();
         refresh();
         actualizarCamposRecibo();
         actualizarSaldoOperacionRecibir();
@@ -4751,31 +4733,6 @@
         const referencia = campo('Nro\\. Transaccion', '[A-Za-z0-9-]{1,80}');
         return { monto, referencia, fecha: anio + '-' + String(mes).padStart(2, '0') + '-' + String(dia).padStart(2, '0'), ultimos };
     }
-    let smsBpaAnalizado = null;
-    function limpiarAnalisisSmsBpa() {
-        smsBpaAnalizado = null;
-        $('resultadoSmsBpa').textContent = '';
-        $('usarSmsBpa').hidden = true;
-    }
-    function revisarSmsBpa() {
-        limpiarAnalisisSmsBpa();
-        try {
-            smsBpaAnalizado = analizarSmsBpa($('smsBpa').value);
-            $('resultadoSmsBpa').textContent = 'Detectado: ' + smsBpaAnalizado.monto.toFixed(2) + ' CUP · fecha ' + smsBpaAnalizado.fecha + ' · destino terminado en ' + smsBpaAnalizado.ultimos + '. Comprobá los datos antes de registrar.';
-            $('usarSmsBpa').hidden = false;
-        } catch (e) { $('resultadoSmsBpa').textContent = e.message; }
-    }
-    function usarDatosSmsBpa() {
-        if (!smsBpaAnalizado) return;
-        $('transferirMonto').value = smsBpaAnalizado.monto.toFixed(2);
-        $('transferirFecha').value = smsBpaAnalizado.fecha;
-        $('referenciaTransferencia').value = smsBpaAnalizado.referencia;
-        actualizarSaldoRestanteTransferir(); actualizarAvisosDuplicados();
-        $('smsBpa').value = '';
-        limpiarAnalisisSmsBpa();
-        showToast('Monto, fecha y número de transacción cargados. Revisá el cliente y destino.', 'info');
-    }
-
     // Extraer solo una tarjeta enmascarada inequívoca del original, nunca completarla.
     function tarjetaEnmascaradaValida(tarjeta, ultimos) {
         return typeof tarjeta === 'string' && /^\d{4}[Xx]{8}\d{4}$/.test(tarjeta) && tarjeta.slice(-4) === ultimos;
@@ -4933,7 +4890,7 @@
         let payload;
         try {
             const iniciales = saldosIniciales();
-            state.transferencias.push({id:opId,clienteId,monto,saldoAntes:cliente.saldo || 0,fecha:new Date(item.fecha+'T00:00:00').getTime(),numeroOp:obtenerSiguienteNumeroOperacion(),tipoDestino:item.tipo === 'monedero' ? 'monedero' : 'tarjeta',numeroDestino:item.tipo === 'monedero' ? item.destino_completo : (tarjetaEnmascaradaValida(item.beneficiario_enmascarado, item.destino) ? item.beneficiario_enmascarado : '••••'+item.destino),banco:'BPA',prestamoAutomatico:true,smsBpaId:item.id,referenciaBpa:item.referencia || null,idMonederoBpa:item.id_monedero || null,fechaFuenteBpa:item.fecha_fuente || 'sms'});
+            state.transferencias.push({id:opId,clienteId,monto,saldoAntes:cliente.saldo || 0,fecha:new Date(item.fecha+'T00:00:00').getTime(),numeroOp:obtenerSiguienteNumeroOperacion(),tipoDestino:item.tipo === 'monedero' ? 'monedero' : 'tarjeta',numeroDestino:item.tipo === 'monedero' ? item.destino_completo : (tarjetaEnmascaradaValida(item.beneficiario_enmascarado, item.destino) ? item.beneficiario_enmascarado : '••••'+item.destino),banco:'BPA',prestamoAutomatico:true,smsBpaId:item.id,referenciaBpa:item.referencia || null,idMonederoBpa:item.id_monedero || null,fechaFuenteBpa:item.fecha_fuente || 'sms',...(item.plantillaBpa ? {plantillaBpa:item.plantillaBpa} : {})});
             recalcularSaldos(iniciales,[clienteId]); payload = JSON.parse(serializeState());
         } finally { aplicarPayload(JSON.parse(original)); }
         solicitudSms++; registroSmsEnCurso = true; boton.disabled = true; suppressRealtime = true; renderAsignacionSmsOrden();
@@ -4958,8 +4915,8 @@
         } finally { suppressRealtime = false; registroSmsEnCurso = false; boton.disabled = false; renderAsignacionSmsOrden(); if (refrescarPendientes && usuarioActual && usuarioActual.id===userId) cargarSmsPendientes(); }
     }
 
-    // El texto pegado nunca se envía ni se guarda: solo se extraen los datos
-    // del movimiento. El saldo de tarjeta no participa en ningún cálculo.
+    // El original y su saldo de tarjeta no se guardan. Solo se conserva una
+    // plantilla depurada cuando el contenido cumple las validaciones.
     function analizarComprobanteManual(texto, fechaIndicada) {
         if (typeof texto !== 'string' || texto.length > 4000) throw new Error('Pegá un mensaje BPA válido de hasta 4000 caracteres.');
         const encabezado = /^[ \t]*Banco Popular de Ahorro:[ \t]*(La Transferencia fue completada\.|La recarga de la cuenta CUP se realizo con exito\.)[ \t]*(?=\r?$)/gim;
@@ -4990,6 +4947,32 @@
         const referencia = campo('Id Transaccion', /^[A-Za-z0-9-]{1,80}\.?$/).replace(/\.$/,'');
         return {tipo:'monedero', fecha:fechaIndicada, fecha_fuente:'usuario', monto, destino:movil.slice(-4), referencia, beneficiario_enmascarado:null, destino_completo:movil, id_monedero:idMonedero};
     }
+    // Plantilla depurada: nunca se guarda el saldo bancario ni la cuenta ordenante.
+    // Un marcador permite recalcular el saldo del cliente si cambia la operación.
+    const MARCA_SALDO_BPA = '[SALDO DE GESTOR]';
+    function plantillaComprobanteManual(texto, item) {
+        if (!originalSeguroWhatsapp(texto, item.tipo) || (item.tipo === 'tarjeta' && !item.beneficiario_enmascarado)) return null;
+        const saldo = /^[ \t]*Saldo restante[ \t]*:[ \t]*(?:CR[ \t]+)?[0-9]{1,12}\.[0-9]{2} CUP\.?[ \t]*(?=\r?$)/gim;
+        if ([...texto.matchAll(saldo)].length !== 1) return null;
+        return texto.replace(/^[ \t]*Ordenante:[^\r\n]*(?:\r?\n|$)/gim, '')
+            .replace(/(^[ \t]*Beneficiario:[ \t]*)[0-9Xx*]{8,24}/gim, (_, etiqueta) => etiqueta + item.beneficiario_enmascarado)
+            .replace(saldo, MARCA_SALDO_BPA);
+    }
+    function formatoComprobanteManual(t) {
+        const plantilla=t && t.plantillaBpa;
+        if (typeof plantilla !== 'string' || plantilla.length > 4000 || plantilla.split(MARCA_SALDO_BPA).length !== 2) return null;
+        const limpio=plantilla.replace(MARCA_SALDO_BPA, 'Saldo restante: 0.00 CUP');
+        if (!originalSeguroWhatsapp(limpio,t.tipoDestino) || /^[ \t]*Ordenante:/im.test(limpio)) return null;
+        try {
+            const item=analizarComprobanteManual(limpio,fechaLocalISO(Number(t.fecha)));
+            if (!operacionSimilarBancaria(t,datosSimilaresSms(item))) return null;
+            if (item.tipo === 'tarjeta') {
+                const beneficiario = limpio.match(/^[ \t]*Beneficiario:[ \t]*([^\r\n]*)/im);
+                if (!item.beneficiario_enmascarado || !beneficiario || beneficiario[1].trim() !== item.beneficiario_enmascarado) return null;
+            }
+            return adaptarSaldoSms(limpio,t);
+        } catch (_) { return null; }
+    }
     let revisionComprobanteManual = null, comprobanteManualEnCurso = false;
     function limpiarComprobanteManual(borrarTexto) {
         revisionComprobanteManual = null;
@@ -5019,14 +5002,16 @@
             const aviso = duplicado ? '⚠️ Coinciden fecha, monto, transacción y beneficiario visible con otra operación. Revisá si ya fue registrada. Una tarjeta enmascarada no confirma todos sus dígitos.\n\n' : '';
             const beneficiario = item.tipo === 'tarjeta' ? (item.beneficiario_enmascarado || 'terminado en ' + item.destino + ' (datos visibles insuficientes para comparar duplicados)') : item.destino_completo;
             const saldo = saldoInicioOculto ? 'Saldos ocultos; mostralos desde Inicio para revisarlos.' : 'Saldo actual del cliente: ' + formatearMoneda(Number(cliente.saldo)) + ' CUP\nSaldo del cliente después: ' + formatearMoneda(Number(cliente.saldo) - item.monto) + ' CUP';
-            revisionComprobanteManual = {item, clienteId:cliente.id, usuario:usuarioActual.id, revision:revisionBase, estado:serializeState()};
-            $('detalleComprobanteManual').textContent = aviso + 'Cliente: ' + cliente.nombre + '\n' + (item.tipo === 'tarjeta' ? 'Transferencia BPA' : 'Recarga de monedero') + '\nFecha: ' + item.fecha + (item.fecha_fuente === 'usuario' ? ' (indicada por vos)' : '') + '\nBeneficiario: ' + beneficiario + '\nMonto: ' + item.monto.toFixed(2) + ' CUP\nNro. transacción: ' + item.referencia + (item.id_monedero ? '\nId monedero: ' + item.id_monedero : '') + '\n' + saldo + '\n\nSe descontará el monto del cliente. No se usa el saldo de la tarjeta.';
+            const textoOriginal = val('textoComprobanteManual');
+            const plantilla = plantillaComprobanteManual(textoOriginal, item);
+            revisionComprobanteManual = {item, plantilla, textoOriginal, clienteId:cliente.id, usuario:usuarioActual.id, revision:revisionBase, estado:serializeState()};
+            $('detalleComprobanteManual').textContent = aviso + 'Cliente: ' + cliente.nombre + '\n' + (item.tipo === 'tarjeta' ? 'Transferencia BPA' : 'Recarga de monedero') + '\nFecha: ' + item.fecha + (item.fecha_fuente === 'usuario' ? ' (indicada por vos)' : '') + '\nBeneficiario: ' + beneficiario + '\nMonto: ' + item.monto.toFixed(2) + ' CUP\nNro. transacción: ' + item.referencia + (item.id_monedero ? '\nId monedero: ' + item.id_monedero : '') + '\n' + saldo + '\n\nSe descontará el monto del cliente. No se usa el saldo de la tarjeta.' + (plantilla ? '\nSe guardará una copia adaptada para compartir.' : '\nNo se pudo conservar el formato de forma segura; se copiará un resumen de Gestor.');
             $('confirmarComprobanteManual').hidden = false;
         } catch (e) { $('detalleComprobanteManual').textContent = e.message; }
     }
     function revisionComprobanteVigente(revision) {
         if (!revision || !comprobanteManualSincronizado() || usuarioActual.id !== revision.usuario || revisionBase !== revision.revision || serializeState() !== revision.estado || val('clienteComprobanteManual') !== revision.clienteId) return false;
-        try { return JSON.stringify(analizarComprobanteManual(val('textoComprobanteManual'), val('fechaComprobanteManual'))) === JSON.stringify(revision.item); }
+        try { return val('textoComprobanteManual') === revision.textoOriginal && JSON.stringify(analizarComprobanteManual(val('textoComprobanteManual'), val('fechaComprobanteManual'))) === JSON.stringify(revision.item); }
         catch (_) { return false; }
     }
     async function confirmarComprobanteManual() {
@@ -5067,7 +5052,7 @@
             if (existente && item.beneficiario_enmascarado && !compararBeneficiarios('tarjeta',existente,'tarjeta',item.beneficiario_enmascarado)) {
                 limpiarComprobanteManual(false); showToast('El beneficiario no coincide con el comprobante que ya llegó a Pendientes. Revisalo antes de continuar.', 'error'); return;
             }
-            const aRegistrar = {...item,id:fila.id,fecha_fuente:fila.fecha_fuente,beneficiario_enmascarado:existente || item.beneficiario_enmascarado};
+            const aRegistrar = {...item,id:fila.id,fecha_fuente:fila.fecha_fuente,beneficiario_enmascarado:existente || item.beneficiario_enmascarado,plantillaBpa:revision.plantilla};
             const guardado = await registrarSmsPendiente(aRegistrar,revision.clienteId,boton,true);
             if (guardado && usuarioActual && usuarioActual.id === revision.usuario) { limpiarComprobanteManual(true); $('whatsappComprobanteManual').dataset.id = guardado; $('whatsappComprobanteManual').hidden = false; $('whatsappGrupoComprobanteManual').dataset.id = guardado; $('whatsappGrupoComprobanteManual').hidden = false; }
             else if (usuarioActual && usuarioActual.id === revision.usuario) { revisionComprobanteManual = null; boton.hidden = true; }
@@ -5087,9 +5072,6 @@
         const tipoDetectado = inputNumero.dataset.tipoDetectado || 'desconocido';
         const bancoNombre = inputNumero.dataset.banco || '';
         const bancoColor = inputNumero.dataset.bancoColor || '';
-        const referencia=val('referenciaTransferencia').trim();
-
-        if (referencia && !/^[A-Za-z0-9-]{1,80}$/.test(referencia)) { showToast('El número de transacción solo admite letras, números y guiones.', 'error'); $('referenciaTransferencia').focus(); return; }
         if (!clienteId) { showToast('Selecciona un cliente.', 'error'); return; }
         if (isNaN(monto) || monto <= 0) { showToast('Ingresa un monto válido.', 'error'); return; }
         if (tipoDetectado === 'desconocido' || !numeroLimpio) {
@@ -5118,20 +5100,19 @@
         state.transferencias.push({
             id: generarId(), clienteId, monto, saldoAntes: saldoActual, fecha, numeroOp,
             tipoDestino: tipoDetectado, numeroDestino: numeroLimpio, prestamoAutomatico: true,
-            banco: bancoNombre || null, bancoColor: bancoColor || null, referenciaBpa: referencia || null
+            banco: bancoNombre || null, bancoColor: bancoColor || null
         });
         cliente.saldo = saldoActual - monto;
         renumerar();
         recalcularSaldos(iniciales, [clienteId]);
         persist();
-        $('transferirMonto').value = ''; $('referenciaTransferencia').value = '';
+        $('transferirMonto').value = '';
         inputNumero.value = '';
         inputNumero.dataset.numeroLimpio = '';
         inputNumero.dataset.tipoDetectado = 'desconocido';
         inputNumero.dataset.banco = '';
         inputNumero.dataset.bancoColor = '';
         $('tipoDetectado').style.display = 'none';
-        actualizarAvisosDuplicados();
         $('hintNumeroDestino').textContent = 'Ingresa el número de tarjeta o monedero';
         $('logoMiniatura').className = 'logo-miniatura';
         inputNumero.style.borderColor = 'var(--border-color)';
@@ -5966,6 +5947,8 @@
         if (!cliente) { showToast('Cliente no encontrado.', 'error'); return; }
         const sesionId = usuarioActual && usuarioActual.id, version = JSON.stringify(t), clienteNombre=cliente.nombre;
         let ref = t.referenciaBpa || null, monedero = t.idMonederoBpa || null;
+        const copiaManual = formatoComprobanteManual(t);
+        if (copiaManual) { await copiarMensajeDirecto(copiaManual, id, sesionId, version, clienteNombre, solicitud); return; }
         // El original permanece en la bandeja aislada por cuenta, no en el snapshot ni en copias locales.
         if (t.smsBpaId && sb && sesionId) {
             try {
@@ -6710,7 +6693,6 @@
         $('transferirMonto').addEventListener('input', actualizarSaldoRestanteTransferir);
         $('numeroDestino').addEventListener('input', actualizarDetectorNumero);
 
-        ['recibirMonto','transferirMonto','numeroDestino','referenciaTransferencia','recibirFecha','transferirFecha','recibirCliente','transferirCliente','destinosRecientes'].forEach(id => { $(id).addEventListener('input', actualizarAvisosDuplicados); $(id).addEventListener('change', actualizarAvisosDuplicados); });
         $('btnRegistrarRecibo').addEventListener('click', registrarRecibo);
         $('btnRegistrarTransferencia').addEventListener('click', registrarTransferencia);
         $('irPendientesSms').addEventListener('click', () => cambiarSeccion('operaciones', true));
@@ -6724,9 +6706,6 @@
         $('referenciaSeguimientoSms').addEventListener('input', () => { solicitudSeguimientoSms++; $('resultadoSeguimientoSms').textContent = ''; });
         setupEnter('referenciaSeguimientoSms','buscarSeguimientoSms');
         setInterval(() => { if (usuarioActual && document.visibilityState === 'visible' && navigator.onLine && !registroSmsEnCurso) { if (currentSection === 'operaciones' && opTab === 'pendientes') cargarSmsPendientes(); else if (currentSection === 'inicio') actualizarAvisoSms(); } }, 45000);
-        $('smsBpa').addEventListener('input', limpiarAnalisisSmsBpa);
-        $('analizarSmsBpa').addEventListener('click', revisarSmsBpa);
-        $('usarSmsBpa').addEventListener('click', usarDatosSmsBpa);
         $('btnDictarMontoRecibo').addEventListener('click', () => iniciarDictado('recibirMonto'));
         $('btnDictarMontoTransferir').addEventListener('click', () => iniciarDictado('transferirMonto'));
 
