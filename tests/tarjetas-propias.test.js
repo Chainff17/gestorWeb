@@ -11,16 +11,16 @@ w.supabase={createClient:()=>({auth:{onAuthStateChange:fn=>{authChange=fn;return
  calls.push({name,args:structuredClone(args)});
  if(name==='gestor_listar_tarjetas_propias') return {data:structuredClone(tarjetas),error:null};
  if(name==='gestor_crear_tarjeta_propia'){if(tarjetas.some(x=>x.ultimos===args.p_ultimos))return {data:{ok:false,error:'ultimos_existentes'}};tarjetas.push({id:'tarjeta1',nombre:args.p_nombre,ultimos:args.p_ultimos,saldo:0,entradas:[]});return {data:{ok:true}};}
- if(name==='gestor_asignar_sms_tarjeta_propia'){
+ if(name==='gestor_asignar_sms_tarjeta_propia_v2'){
   if(wait)await wait;
   const card=tarjetas.find(x=>x.id===args.p_tarjeta),sms=inbox.find(x=>x.id===args.p_sms);
   if(!sms||sms.estado!=='pendiente')return {data:{ok:false,error:'ya_registrado'}};
   if(card.saldo!==args.p_saldo_esperado)return {data:{ok:false,error:'saldo_cambio'}};
-  if(sms.tipo!=='tarjeta'||sms.destino!==card.ultimos)return {data:{ok:false,error:'destino_no_coincide'}};
-  sms.estado='registrado';card.saldo+=sms.monto;card.entradas.unshift({id:'entrada1',fecha:sms.fecha,monto:sms.monto,referencia:sms.referencia,revertido:false});
+  const distinto=sms.tipo!=='tarjeta'||sms.destino!==card.ultimos; if(distinto&&!args.p_confirmar_destino_distinto)return {data:{ok:false,error:'confirmacion_destino'}};
+  sms.estado='registrado';card.saldo+=sms.monto;card.entradas.unshift({id:'entrada-'+sms.id+'-'+card.entradas.length,fecha:sms.fecha,monto:sms.monto,referencia:sms.referencia,sms_id:sms.id,destino_distinto:distinto,revertido:false});
   if(mode==='lost')throw Error('respuesta perdida');return {data:{ok:true}};
  }
- if(name==='gestor_revertir_entrada_tarjeta_propia'){const c=tarjetas[0],e=c.entradas.find(x=>x.id===args.p_entrada);if(!e||e.revertido)return {data:{ok:false,error:'ya_procesado'}};e.revertido=true;c.saldo-=e.monto;inbox[0].estado='pendiente';return {data:{ok:true}};}
+ if(name==='gestor_revertir_entrada_tarjeta_propia'){const c=tarjetas[0],e=c.entradas.find(x=>x.id===args.p_entrada);if(!e||e.revertido)return {data:{ok:false,error:'ya_procesado'}};e.revertido=true;c.saldo-=e.monto;inbox.find(s=>s.id===e.sms_id).estado='pendiente';return {data:{ok:true}};}
  return {data:{ok:true,revision:2},error:null};},functions:{invoke:async()=>({data:{rates:[]},error:null})},channel:()=>({on(){return this},subscribe(){return this}}),removeChannel(){}})};
 w.eval([...d.querySelectorAll('script:not([src])')].pop().textContent);
 const tick=()=>new Promise(r=>setTimeout(r,100));
@@ -28,12 +28,23 @@ const tick=()=>new Promise(r=>setTimeout(r,100));
  await tick();el('quickSaldo').click();await tick();assert.match(el('listaTarjetasPropias').textContent,/No hay tarjetas/);
  el('nombreTarjetaPropia').value='Mi tarjeta';el('ultimosTarjetaPropia').value='1111';el('crearTarjetaPropia').click();await tick();assert.equal(tarjetas[0].saldo,0);assert.match(el('listaTarjetasPropias').textContent,/Mi tarjeta.*1111.*\$0.00/s);assert.match(el('tarjetasPropias').textContent,/no están incluidas en el respaldo JSON/);
  el('abrirAcciones').click();el('accionPendientes').click();await tick();
- const first=()=>el('listaSmsPendientes').querySelector('[data-tarjeta-sms-id="sms1"]');assert(first());assert.equal(el('listaSmsPendientes').querySelector('[data-tarjeta-sms-id="sms2"]'),null);assert.equal(el('listaSmsPendientes').querySelector('[data-tarjeta-sms-id="sms3"]'),null);
- first().value='tarjeta1';let b=first().nextElementSibling;aceptar=false;b.click();await tick();assert.equal(calls.filter(x=>x.name==='gestor_asignar_sms_tarjeta_propia').length,0);assert.match(avisos.at(-1),/Saldo después.*\$50.25.*no confirman la tarjeta completa/s);
- aceptar=true;mode='lost';first().value='tarjeta1';b=first().nextElementSibling;let release;wait=new Promise(r=>release=r);b.click();b.click();await tick();assert.equal(calls.filter(x=>x.name==='gestor_asignar_sms_tarjeta_propia').length,1);release();wait=null;await tick();await tick();assert.equal(tarjetas[0].saldo,50.25);assert.equal(inbox[0].estado,'registrado');assert.equal(snapshot.payload.clientes[0].saldo,100);assert.equal(snapshot.payload.transferencias.length,0);assert.match(el('toast').textContent,/confirmar|reintentar/);
+ const first=()=>el('listaSmsPendientes').querySelector('[data-tarjeta-sms-id="sms1"]');assert(first());assert(el('listaSmsPendientes').querySelector('[data-tarjeta-sms-id="sms2"]'));assert(el('listaSmsPendientes').querySelector('[data-tarjeta-sms-id="sms3"]'));
+ first().value='tarjeta1';let b=first().nextElementSibling;aceptar=false;b.click();await tick();assert.equal(calls.filter(x=>x.name==='gestor_asignar_sms_tarjeta_propia_v2').length,0);assert.match(avisos.at(-1),/no confirman la tarjeta completa.*Saldo después.*\$50.25/s);
+ aceptar=true;mode='lost';first().value='tarjeta1';b=first().nextElementSibling;let release;wait=new Promise(r=>release=r);b.click();b.click();await tick();assert.equal(calls.filter(x=>x.name==='gestor_asignar_sms_tarjeta_propia_v2').length,1);release();wait=null;await tick();await tick();assert.equal(tarjetas[0].saldo,50.25);assert.equal(inbox[0].estado,'registrado');assert.equal(snapshot.payload.clientes[0].saldo,100);assert.equal(snapshot.payload.transferencias.length,0);assert.match(el('toast').textContent,/confirmar|reintentar/);
  el('quickSaldo').click();await tick();assert.match(el('listaTarjetasPropias').textContent,/\$50.25.*REF1/s);const revert=()=>[...el('listaTarjetasPropias').querySelectorAll('button')].find(x=>x.textContent==='Revertir entrada');revert().click();await tick();assert.equal(tarjetas[0].saldo,0);assert.equal(inbox[0].estado,'pendiente');assert.equal(snapshot.payload.clientes[0].saldo,100);assert.match(el('listaTarjetasPropias').textContent,/Revertida/);
  el('abrirAcciones').click();el('accionPendientes').click();await tick();first().value='tarjeta1';mode='';first().nextElementSibling.click();await tick();assert.equal(tarjetas[0].saldo,50.25);assert.equal(snapshot.payload.clientes[0].saldo,100);
+ // Destino diferente y monedero permiten selección, exigen confirmación y conservan auditoría.
+ el('abrirAcciones').click();el('accionPendientes').click();await tick();
+ const escoger=id=>el('listaSmsPendientes').querySelector('[data-tarjeta-sms-id="'+id+'"]');
+ aceptar=false;escoger('sms2').value='tarjeta1';escoger('sms2').nextElementSibling.click();await tick();
+ assert.match(avisos.at(-1),/tarjeta terminada en 2222.*no cambia el destino real.*Mi tarjeta.*1111/s);
+ assert.equal(inbox[1].estado,'pendiente');
+ aceptar=true;escoger('sms2').value='tarjeta1';escoger('sms2').nextElementSibling.click();await tick();
+ assert.equal(inbox[1].estado,'registrado');assert.equal(tarjetas[0].saldo,70.25);assert.equal(calls.filter(x=>x.name==='gestor_asignar_sms_tarjeta_propia_v2').at(-1).args.p_confirmar_destino_distinto,true);
+ escoger('sms3').value='tarjeta1';escoger('sms3').nextElementSibling.click();await tick();
+ assert.match(avisos.at(-1),/monedero terminado en 1111.*no cambia el destino real.*Mi tarjeta/s);assert.equal(inbox[2].estado,'registrado');assert.equal(tarjetas[0].saldo,80.25);
+ el('quickSaldo').click();await tick();assert.match(el('listaTarjetasPropias').textContent,/Destino distinto al de la tarjeta/);assert.equal(snapshot.payload.clientes[0].saldo,100);
  // Una respuesta tardía tras cerrar sesión nunca vuelve a mostrar datos del usuario anterior.
- el('quickSaldo').click();await tick();revert().click();await tick();el('abrirAcciones').click();el('accionPendientes').click();await tick();first().value='tarjeta1';wait=new Promise(r=>release=r);first().nextElementSibling.click();await tick();await authChange('SIGNED_OUT',null);release();wait=null;await tick();assert.equal(el('listaTarjetasPropias').textContent,'');assert(!el('appContent').classList.contains('show'));
+ el('quickSaldo').click();await tick();[...el('listaTarjetasPropias').querySelectorAll('p')].find(p=>p.textContent.includes('REF1')&&!p.textContent.includes('Revertida')).nextElementSibling.click();await tick();el('abrirAcciones').click();el('accionPendientes').click();await tick();first().value='tarjeta1';wait=new Promise(r=>release=r);first().nextElementSibling.click();await tick();await authChange('SIGNED_OUT',null);release();wait=null;await tick();assert.equal(el('listaTarjetasPropias').textContent,'');assert(!el('appContent').classList.contains('show'));
  console.log('OK: tarjetas propias, asignación, respuesta perdida, reversión y saldos separados');dom.window.close();
 })().catch(e=>{console.error(e);dom.window.close();process.exitCode=1});
