@@ -2280,14 +2280,14 @@
 
             <div class="card" id="bandejaSmsBpa" style="display:none;">
                 <h3>📨 Transferencias BPA pendientes</h3>
-                <p class="hint">Verificá la acreditación bancaria. Para asignar a una tarjeta propia, creala primero en Saldos.</p>
+                <p class="hint">Verificá la acreditación bancaria.</p>
                 <p id="estadoTarjetasPendientes" class="hint" role="status" aria-live="polite"></p>
                 <button type="button" id="cargarSmsPendientes" class="btn-small btn-secondary">Actualizar pendientes</button>
                 <p id="estadoSmsPendientes" class="hint" role="status">Pulsa actualizar para consultar.</p>
                 <div class="sms-card" id="asignacionSmsOrden">
                     <strong>Asignar por orden</strong>
                     <p class="hint">Por llegada, incluso con filtros. Verificá cliente y destino.</p>
-                    <div class="form-group"><label for="clienteSmsOrden">Cliente para los siguientes comprobantes</label><select id="clienteSmsOrden"><option value="">Elegir cliente</option></select></div>
+                    <div class="form-group"><label for="clienteSmsOrden">Cliente o tarjeta propia para los siguientes comprobantes</label><select id="clienteSmsOrden"><option value="">Elegir cliente o tarjeta</option></select></div>
                     <p id="siguienteSmsOrden" class="sms-detail" role="status" aria-live="polite">Actualizá los pendientes para ver el siguiente.</p>
                     <button type="button" id="asignarSmsOrden" class="btn-small btn-primary" disabled>Asignar siguiente</button>
                 </div>
@@ -4931,30 +4931,50 @@
             if (usuarioActual && usuarioActual.id === id && solicitud === solicitudSms) { consultaSmsVigente=false; renderAsignacionSmsOrden(); $('estadoSmsPendientes').textContent = 'No se pudieron actualizar los comprobantes. La lista visible podría estar desactualizada; revisá la conexión e intentá de nuevo.'; }
         }
     }
-    function renderAsignacionSmsOrden() {
-        const select=$('clienteSmsOrden'), elegido=select.value;
+    // Los valores de cliente se conservan; las tarjetas se identifican por el
+    // atributo de la opción, incluso si algún identificador de cliente coincide.
+    function destinoSmsSeleccionado(select) {
+        const opcion=select.selectedOptions[0];
+        if (!opcion || !opcion.value) return null;
+        return opcion.dataset.tarjetaId ? {tipo:'tarjeta', id:opcion.dataset.tarjetaId} : {tipo:'cliente', id:opcion.value};
+    }
+    function llenarDestinosSms(select, elegido) {
         const clientes=state.clientes.filter(c=>!c.archivado).sort((a,b)=>Number(!!b.favorito)-Number(!!a.favorito));
-        const firma=JSON.stringify(clientes.map(c=>[c.id,c.nombre,!!c.favorito]));
-        if (select.dataset.firma!==firma) {
-            select.replaceChildren(); const inicial=document.createElement('option'); inicial.value=''; inicial.textContent='Elegir cliente'; select.append(inicial);
-            clientes.forEach(c=>{ const o=document.createElement('option'); o.value=c.id; o.textContent=(c.favorito?'★ ':'')+c.nombre; select.append(o); });
-            select.value=elegido; select.dataset.firma=firma;
-        }
-        const siguiente=smsPendientes[0], cliente=getCliente(select.value), texto=$('siguienteSmsOrden');
-        select.disabled=registroSmsEnCurso;
-        $('asignarSmsOrden').disabled=!consultaSmsVigente || ordenSmsBloqueado || registroSmsEnCurso || !siguiente || !cliente || cliente.archivado;
+        const usados=new Set(clientes.map(c=>String(c.id)));
+        select.replaceChildren();
+        const inicial=document.createElement('option'); inicial.value=''; inicial.textContent='Elegir cliente o tarjeta'; select.append(inicial);
+        clientes.forEach(c=>{ const o=document.createElement('option'); o.value=c.id; o.textContent=(c.favorito?'★ ':'')+c.nombre; select.append(o); });
+        if (tarjetasDisponibles || tarjetaOperacionEnCurso) tarjetasPropias.forEach(t=>{
+            let valor='tarjeta-propia:'+t.id; while (usados.has(valor)) valor=':'+valor; usados.add(valor);
+            const o=document.createElement('option'); o.value=valor; o.dataset.tarjetaId=t.id; o.textContent='Tarjeta propia: '+t.nombre+' ···· '+t.ultimos; select.append(o);
+        });
+        const opcion=elegido && [...select.options].find(o=>elegido.tipo==='tarjeta' ? o.dataset.tarjetaId===elegido.id : !o.dataset.tarjetaId && o.value===elegido.id);
+        select.value=opcion ? opcion.value : '';
+    }
+    function renderAsignacionSmsOrden() {
+        const select=$('clienteSmsOrden'), elegido=destinoSmsSeleccionado(select);
+        const clientes=state.clientes.filter(c=>!c.archivado).sort((a,b)=>Number(!!b.favorito)-Number(!!a.favorito));
+        const firma=JSON.stringify([clientes.map(c=>[c.id,c.nombre,!!c.favorito]), (tarjetasDisponibles || tarjetaOperacionEnCurso) ? tarjetasPropias.map(t=>[t.id,t.nombre,t.ultimos]) : []]);
+        if (select.dataset.firma!==firma) { llenarDestinosSms(select,elegido); select.dataset.firma=firma; }
+        const destino=destinoSmsSeleccionado(select), cliente=destino && destino.tipo==='cliente' ? getCliente(destino.id) : null;
+        const tarjeta=destino && destino.tipo==='tarjeta' && tarjetasDisponibles ? tarjetasPropias.find(t=>t.id===destino.id) : null;
+        const siguiente=smsPendientes[0], texto=$('siguienteSmsOrden');
+        select.disabled=registroSmsEnCurso || tarjetaOperacionEnCurso;
+        $('asignarSmsOrden').disabled=!consultaSmsVigente || ordenSmsBloqueado || registroSmsEnCurso || tarjetaOperacionEnCurso || !siguiente || (!tarjeta && (!cliente || cliente.archivado));
         if (ordenSmsBloqueado) texto.textContent='No se pudo confirmar una asignación. Recargá la aplicación para sincronizar y revisar qué se registró antes de continuar.';
         else if (!consultaSmsVigente) texto.textContent='Actualizá los pendientes para comprobar el siguiente.';
         else if (!siguiente) texto.textContent='No hay comprobantes pendientes.';
         else {
             const monto=Number(siguiente.monto), tipo=siguiente.tipo==='monedero'?'Recarga de monedero':'Transferencia';
-            texto.textContent='Siguiente: '+tipo+' · '+(Number.isFinite(monto)?monto.toFixed(2):'importe no disponible')+' CUP · '+String(siguiente.fecha)+' · '+(siguiente.beneficiario_enmascarado?'beneficiario '+siguiente.beneficiario_enmascarado:'destino terminado en '+String(siguiente.destino))+(siguiente.referencia?' · Transacción: '+siguiente.referencia:'')+(siguiente.id_monedero?' · Id Monedero: '+siguiente.id_monedero:'')+(cliente?' · Cliente: '+cliente.nombre:' · Elegí un cliente');
+            texto.textContent='Siguiente: '+tipo+' · '+(Number.isFinite(monto)?monto.toFixed(2):'importe no disponible')+' CUP · '+String(siguiente.fecha)+' · '+(siguiente.beneficiario_enmascarado?'beneficiario '+siguiente.beneficiario_enmascarado:'destino terminado en '+String(siguiente.destino))+(siguiente.referencia?' · Transacción: '+siguiente.referencia:'')+(siguiente.id_monedero?' · Id Monedero: '+siguiente.id_monedero:'')+(cliente?' · Cliente: '+cliente.nombre:tarjeta?' · Tarjeta propia: '+tarjeta.nombre+' ···· '+tarjeta.ultimos:' · Elegí cliente o tarjeta');
         }
     }
     function asignarSiguienteSms() {
-        if (registroSmsEnCurso || !consultaSmsVigente || ordenSmsBloqueado || !smsPendientes.length) return;
-        const item=smsPendientes[0], cliente=getCliente($('clienteSmsOrden').value);
-        if (!cliente || cliente.archivado) { showToast('Seleccioná un cliente activo.', 'error'); return; }
+        if (registroSmsEnCurso || tarjetaOperacionEnCurso || !consultaSmsVigente || ordenSmsBloqueado || !smsPendientes.length) return;
+        const item=smsPendientes[0], destino=destinoSmsSeleccionado($('clienteSmsOrden'));
+        if (destino && destino.tipo==='tarjeta') { asignarSmsATarjeta(item,destino.id,$('asignarSmsOrden')); return; }
+        const cliente=destino && getCliente(destino.id);
+        if (!cliente || cliente.archivado) { showToast('Seleccioná un cliente activo o una tarjeta propia.', 'error'); return; }
         const duplicado=state.transferencias.some(t=>operacionSimilarBancaria(t,datosSimilaresSms(item)));
         if (duplicado && !confirm('Coinciden la fecha, el monto, el número de transacción y el beneficiario visible con una transferencia. Si está enmascarado, la coincidencia no confirma el destino completo. ¿Registrar este comprobante para '+cliente.nombre+'?')) return;
         registrarSmsPendiente(item,cliente.id,$('asignarSmsOrden'),true);
@@ -4962,8 +4982,7 @@
     function renderSmsPendientes() {
         renderAsignacionSmsOrden();
         const cont = $('listaSmsPendientes');
-        const seleccion = new Map([...cont.querySelectorAll('select[data-sms-id]')].map(el => [el.dataset.smsId, el.value]));
-        const seleccionTarjeta = new Map([...cont.querySelectorAll('select[data-tarjeta-sms-id]')].map(el => [el.dataset.tarjetaSmsId, el.value]));
+        const seleccion = new Map([...cont.querySelectorAll('select[data-sms-id]')].map(el => [el.dataset.smsId, destinoSmsSeleccionado(el)]));
         cont.replaceChildren();
         $('estadoSmsPendientes').textContent = smsPendientes.length ? 'Pendientes: ' + smsPendientes.length + (smsPendientes.length === 200 ? ' (mostrando los primeros 200)' : '') : 'No hay comprobantes pendientes.';
         const fecha = val('filtroSmsFecha'), tipo = val('filtroSmsTipo'), busqueda = val('filtroSmsBusqueda').trim().toLocaleLowerCase().replace(',', '.');
@@ -4978,24 +4997,16 @@
             badge.className = 'sms-status'; badge.textContent = 'Pendiente'; titulo.append(kind, monto); head.append(titulo, badge);
             const texto = document.createElement('p'); texto.className = 'sms-detail';
             texto.textContent = String(item.fecha) + (item.fecha_fuente === 'recepcion' ? ' (fecha de recepción del SMS)' : item.fecha_fuente === 'usuario' ? ' (fecha indicada)' : '') + ' · ' + (item.beneficiario_enmascarado ? 'beneficiario ' + item.beneficiario_enmascarado : 'destino terminado en ' + String(item.destino)) + (item.referencia ? ' · Transacción: ' + item.referencia : '') + (item.id_monedero ? ' · Id Monedero: ' + item.id_monedero : '');
-            const select = document.createElement('select'); select.dataset.smsId = item.id; select.setAttribute('aria-label', 'Cliente para transferencia del ' + String(item.fecha));
-            const opcion = document.createElement('option'); opcion.value = ''; opcion.textContent = 'Elegir cliente'; select.appendChild(opcion);
-            state.clientes.filter(c => !c.archivado).sort((a,b) => Number(!!b.favorito) - Number(!!a.favorito)).forEach(c => { const o = document.createElement('option'); o.value = c.id; o.textContent = (c.favorito ? '★ ' : '') + c.nombre; select.appendChild(o); });
-            if (seleccion.has(String(item.id))) select.value = seleccion.get(String(item.id));
+            const select = document.createElement('select'); select.dataset.smsId = item.id; select.setAttribute('aria-label', 'Cliente o tarjeta propia para transferencia del ' + String(item.fecha));
+            llenarDestinosSms(select,seleccion.get(String(item.id)));
             const boton = document.createElement('button'); boton.type='button'; boton.className='btn-small btn-primary'; boton.textContent='Asignar y registrar';
-            boton.addEventListener('click', () => registrarSmsPendiente(item, select.value, boton));
+            boton.addEventListener('click', () => {
+                const destino=destinoSmsSeleccionado(select);
+                if (!destino) { showToast('Elegí un cliente o una tarjeta propia.', 'error'); return; }
+                if (destino.tipo==='tarjeta') asignarSmsATarjeta(item,destino.id,boton);
+                else registrarSmsPendiente(item,destino.id,boton);
+            });
             div.append(head, texto, select, boton);
-            const compatibles=tarjetasDisponibles ? tarjetasPropias : [];
-            if (compatibles.length) {
-                const escoger=document.createElement('select'); escoger.dataset.tarjetaSmsId=item.id; escoger.setAttribute('aria-label','Tarjeta propia para transferencia del '+String(item.fecha));
-                const primero=document.createElement('option'); primero.value=''; primero.textContent='Elegir mi tarjeta'; escoger.append(primero);
-                compatibles.forEach(t=>{ const o=document.createElement('option'); o.value=t.id; o.textContent=t.nombre+' ···· '+t.ultimos; escoger.append(o); });
-                if (seleccionTarjeta.has(String(item.id))) escoger.value=seleccionTarjeta.get(String(item.id));
-                const asignar=document.createElement('button'); asignar.type='button'; asignar.className='btn-small btn-secondary'; asignar.textContent='Asignar a mi tarjeta';
-                asignar.disabled=tarjetaOperacionEnCurso || !tarjetasDisponibles;
-                asignar.addEventListener('click',()=>asignarSmsATarjeta(item,escoger.value,asignar));
-                div.append(escoger,asignar);
-            }
             cont.appendChild(div);
         });
     }
