@@ -12,7 +12,7 @@ w.supabase={createClient:()=>({auth:{onAuthStateChange:fn=>{authChange=fn;return
  limit:async()=>({data:rows.filter(r=>r.estado==='pendiente').slice(0,200),error:null}),
  maybeSingle:async()=>({data:table==='gestor_preferencias'?null:structuredClone(snapshot),error:null}),upsert:async()=>({error:null}),
  then:(resolve,reject)=>{calls.push({table,fields,opts,filters}); if(deferred){deferred.resolve=resolve;return} resolve(errorCount?{count:null,error:new Error('offline')}:{count:rows.filter(r=>r.estado==='pendiente').length,error:null})}};return q},
- rpc:async(name,args)=>{rpcCount++;if(name==='gestor_registrar_sms_bpa'){snapshot={payload:args.p_payload,revision:snapshot.revision+1};rows.find(r=>r.id===args.p_id).estado='registrado';return {data:{ok:true,revision:snapshot.revision},error:null}};throw Error('unexpected');},functions:{invoke:async()=>({data:{rates:[]},error:null})},channel:()=>({on(){return this},subscribe(){return this}}),removeChannel(){}})};
+ rpc:async(name,args)=>{if(name==='gestor_listar_tarjetas_propias')return {data:[],error:null};rpcCount++;if(name==='gestor_registrar_sms_bpa'){snapshot={payload:args.p_payload,revision:snapshot.revision+1};rows.find(r=>r.id===args.p_id).estado='registrado';return {data:{ok:true,revision:snapshot.revision},error:null}};throw Error('unexpected');},functions:{invoke:async()=>({data:{rates:[]},error:null})},channel:()=>({on(){return this},subscribe(){return this}}),removeChannel(){}})};
 w.eval([...d.querySelectorAll('script:not([src])')].pop().textContent);
 const tick=()=>new Promise(r=>setTimeout(r,90)), text=()=>d.getElementById('textoAvisoSms').textContent, refresh=async()=>{d.querySelector('#bottomMenu [data-section=inicio]').click();await tick()};
 (async()=>{
