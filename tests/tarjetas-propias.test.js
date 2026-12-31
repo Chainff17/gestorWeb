@@ -1,0 +1,39 @@
+// Cuentas y comprobantes ficticios; no se usa ninguna API real.
+const fs=require('node:fs'),assert=require('node:assert/strict'),{JSDOM}=require('jsdom');
+const html=fs.readFileSync('index.html','utf8').replace(/<script src="https:\/\/[^\"]+"><\/script>/g,'');
+const dom=new JSDOM(html,{url:'https://example.invalid/',runScripts:'outside-only',pretendToBeVisual:true}),w=dom.window,d=w.document,el=id=>d.getElementById(id);
+w.console={log(){},warn(){},error(){}};w.HTMLCanvasElement.prototype.getContext=()=>({});w.Chart=class{destroy(){}};let aceptar=true,avisos=[];w.confirm=t=>{avisos.push(t);return aceptar};
+const session={user:{id:'usuario-test',email:'test@example.invalid',user_metadata:{username:'Test'}}};
+const snapshot={payload:{clientes:[{id:'a',nombre:'Ana',saldo:100,comision:0}],recibos:[],transferencias:[],finanzas:[]},revision:1};
+const inbox=[{id:'sms1',fecha:'2025-12-02',monto:50.25,destino:'1111',estado:'pendiente',referencia:'REF1',tipo:'tarjeta'},{id:'sms2',fecha:'2025-12-02',monto:20,destino:'2222',estado:'pendiente',referencia:'REF2',tipo:'tarjeta'},{id:'sms3',fecha:'2025-12-02',monto:10,destino:'1111',estado:'pendiente',referencia:'REF3',tipo:'monedero',destino_completo:'5350001111',id_monedero:'ID1'}];
+let tarjetas=[],calls=[],mode='',wait=null,authChange;
+w.supabase={createClient:()=>({auth:{onAuthStateChange:fn=>{authChange=fn;return {data:{subscription:{unsubscribe(){}}}}},getSession:async()=>({data:{session}})},from:table=>{const q={select:()=>q,eq:()=>q,order:()=>q,limit:async()=>({data:table==='gestor_sms_bpa'?inbox.filter(x=>x.estado==='pendiente').map(x=>({...x})):[],error:null}),maybeSingle:async()=>({data:table==='gestor_preferencias'?null:structuredClone(snapshot),error:null}),upsert:async()=>({error:null}),then:resolve=>resolve({count:inbox.filter(x=>x.estado==='pendiente').length,error:null})};return q},rpc:async(name,args)=>{
+ calls.push({name,args:structuredClone(args)});
+ if(name==='gestor_listar_tarjetas_propias') return {data:structuredClone(tarjetas),error:null};
+ if(name==='gestor_crear_tarjeta_propia'){if(tarjetas.some(x=>x.ultimos===args.p_ultimos))return {data:{ok:false,error:'ultimos_existentes'}};tarjetas.push({id:'tarjeta1',nombre:args.p_nombre,ultimos:args.p_ultimos,saldo:0,entradas:[]});return {data:{ok:true}};}
+ if(name==='gestor_asignar_sms_tarjeta_propia'){
+  if(wait)await wait;
+  const card=tarjetas.find(x=>x.id===args.p_tarjeta),sms=inbox.find(x=>x.id===args.p_sms);
+  if(!sms||sms.estado!=='pendiente')return {data:{ok:false,error:'ya_registrado'}};
+  if(card.saldo!==args.p_saldo_esperado)return {data:{ok:false,error:'saldo_cambio'}};
+  if(sms.tipo!=='tarjeta'||sms.destino!==card.ultimos)return {data:{ok:false,error:'destino_no_coincide'}};
+  sms.estado='registrado';card.saldo+=sms.monto;card.entradas.unshift({id:'entrada1',fecha:sms.fecha,monto:sms.monto,referencia:sms.referencia,revertido:false});
+  if(mode==='lost')throw Error('respuesta perdida');return {data:{ok:true}};
+ }
+ if(name==='gestor_revertir_entrada_tarjeta_propia'){const c=tarjetas[0],e=c.entradas.find(x=>x.id===args.p_entrada);if(!e||e.revertido)return {data:{ok:false,error:'ya_procesado'}};e.revertido=true;c.saldo-=e.monto;inbox[0].estado='pendiente';return {data:{ok:true}};}
+ return {data:{ok:true,revision:2},error:null};},functions:{invoke:async()=>({data:{rates:[]},error:null})},channel:()=>({on(){return this},subscribe(){return this}}),removeChannel(){}})};
+w.eval([...d.querySelectorAll('script:not([src])')].pop().textContent);
+const tick=()=>new Promise(r=>setTimeout(r,100));
+(async()=>{
+ await tick();el('quickSaldo').click();await tick();assert.match(el('listaTarjetasPropias').textContent,/No hay tarjetas/);
+ el('nombreTarjetaPropia').value='Mi tarjeta';el('ultimosTarjetaPropia').value='1111';el('crearTarjetaPropia').click();await tick();assert.equal(tarjetas[0].saldo,0);assert.match(el('listaTarjetasPropias').textContent,/Mi tarjeta.*1111.*\$0.00/s);assert.match(el('tarjetasPropias').textContent,/no están incluidas en el respaldo JSON/);
+ el('abrirAcciones').click();el('accionPendientes').click();await tick();
+ const first=()=>el('listaSmsPendientes').querySelector('[data-tarjeta-sms-id="sms1"]');assert(first());assert.equal(el('listaSmsPendientes').querySelector('[data-tarjeta-sms-id="sms2"]'),null);assert.equal(el('listaSmsPendientes').querySelector('[data-tarjeta-sms-id="sms3"]'),null);
+ first().value='tarjeta1';let b=first().nextElementSibling;aceptar=false;b.click();await tick();assert.equal(calls.filter(x=>x.name==='gestor_asignar_sms_tarjeta_propia').length,0);assert.match(avisos.at(-1),/Saldo después.*\$50.25.*no confirman la tarjeta completa/s);
+ aceptar=true;mode='lost';first().value='tarjeta1';b=first().nextElementSibling;let release;wait=new Promise(r=>release=r);b.click();b.click();await tick();assert.equal(calls.filter(x=>x.name==='gestor_asignar_sms_tarjeta_propia').length,1);release();wait=null;await tick();await tick();assert.equal(tarjetas[0].saldo,50.25);assert.equal(inbox[0].estado,'registrado');assert.equal(snapshot.payload.clientes[0].saldo,100);assert.equal(snapshot.payload.transferencias.length,0);assert.match(el('toast').textContent,/confirmar|reintentar/);
+ el('quickSaldo').click();await tick();assert.match(el('listaTarjetasPropias').textContent,/\$50.25.*REF1/s);const revert=()=>[...el('listaTarjetasPropias').querySelectorAll('button')].find(x=>x.textContent==='Revertir entrada');revert().click();await tick();assert.equal(tarjetas[0].saldo,0);assert.equal(inbox[0].estado,'pendiente');assert.equal(snapshot.payload.clientes[0].saldo,100);assert.match(el('listaTarjetasPropias').textContent,/Revertida/);
+ el('abrirAcciones').click();el('accionPendientes').click();await tick();first().value='tarjeta1';mode='';first().nextElementSibling.click();await tick();assert.equal(tarjetas[0].saldo,50.25);assert.equal(snapshot.payload.clientes[0].saldo,100);
+ // Una respuesta tardía tras cerrar sesión nunca vuelve a mostrar datos del usuario anterior.
+ el('quickSaldo').click();await tick();revert().click();await tick();el('abrirAcciones').click();el('accionPendientes').click();await tick();first().value='tarjeta1';wait=new Promise(r=>release=r);first().nextElementSibling.click();await tick();await authChange('SIGNED_OUT',null);release();wait=null;await tick();assert.equal(el('listaTarjetasPropias').textContent,'');assert(!el('appContent').classList.contains('show'));
+ console.log('OK: tarjetas propias, asignación, respuesta perdida, reversión y saldos separados');dom.window.close();
+})().catch(e=>{console.error(e);dom.window.close();process.exitCode=1});

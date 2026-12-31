@@ -1790,6 +1790,7 @@
         body.dark-mode .sync-status.saved { background:#294c3f; color:#c2f0d0; }
         .home-heading > div { min-width:0; overflow-wrap:anywhere; }
         .home-theme-toggle { flex:none; min-height:44px; border:1px solid var(--border-color); border-radius:15px; padding:8px 11px; background:var(--bg-card); color:var(--primary); font-size:.7rem; font-weight:700; cursor:pointer; }
+        #listaTarjetasPropias summary { min-height:44px; display:flex; align-items:center; cursor:pointer; }
         .sms-card select { min-height:44px; padding:10px 12px; border:1px solid var(--border-color); border-radius:12px; background:var(--bg-input); color:var(--text-primary); font:inherit; font-size:1rem; }
         #listaClientesResumen .cliente-card .saldo { flex:0 0 auto; max-width:48%; }
         .sync-status.offline { background:#fbe8e6; color:#a72e27; }
@@ -2279,7 +2280,7 @@
 
             <div class="card" id="bandejaSmsBpa" style="display:none;">
                 <h3>📨 Transferencias BPA pendientes</h3>
-                <p class="hint">Verificá la acreditación bancaria.</p>
+                <p class="hint">Verificá la acreditación bancaria. Para asignar a una tarjeta propia, creala primero en Saldos.</p>
                 <button type="button" id="cargarSmsPendientes" class="btn-small btn-secondary">Actualizar pendientes</button>
                 <p id="estadoSmsPendientes" class="hint" role="status">Pulsa actualizar para consultar.</p>
                 <div class="sms-card" id="asignacionSmsOrden">
@@ -2432,6 +2433,17 @@
             <div class="card" style="background:var(--gradient); border:none; color:white;">
                 <div class="saldo-total" style="-webkit-text-fill-color:white; color:white;" id="saldoTotal">$0.00</div>
                 <div class="saldo-label" style="color:rgba(255,255,255,0.7);">Saldo total de clientes activos y archivados</div>
+            </div>
+            <div class="card" id="tarjetasPropias">
+                <h3>💳 Mis tarjetas</h3>
+                <p class="hint">Saldo de Gestor desde cero, separado de clientes. No consulta al banco.</p>
+                <div class="form-group"><label for="nombreTarjetaPropia">Nombre de la tarjeta</label><input id="nombreTarjetaPropia" maxlength="80" autocomplete="off"></div>
+                <div class="form-group"><label for="ultimosTarjetaPropia">Últimos cuatro dígitos</label><input id="ultimosTarjetaPropia" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="1234"></div>
+                <button type="button" id="crearTarjetaPropia" class="btn-small btn-primary" disabled>Crear tarjeta</button>
+                <button type="button" id="actualizarTarjetasPropias" class="btn-small btn-secondary">Actualizar</button>
+                <p id="estadoTarjetasPropias" class="hint" role="status" aria-live="polite"></p>
+                <div id="listaTarjetasPropias"></div>
+                <p class="hint">Las tarjetas se guardan por separado: no están incluidas en el respaldo JSON ni en el borrado general.</p>
             </div>
             <div class="card" id="compararSaldoTarjeta">
                 <h3>💳 Calculadora de diferencia</h3>
@@ -2601,7 +2613,7 @@
                 <p id="estadoRespaldo" style="font-size:.78rem;color:var(--text-secondary);line-height:1.5;margin:10px 0"></p>
                 <button class="btn-small btn-primary" id="btnSyncNow" style="width:100%; margin-bottom:6px;">☁️ Sincronizar ahora</button>
                 <button class="btn-small btn-secondary" id="btnInstalarApp" type="button" style="width:100%;margin-bottom:6px">📲 Instalar Gestor</button>
-                <p class="hint">El respaldo incluye datos, notas y comprobantes adaptados; no incluye SMS originales ni preferencias.</p>
+                <p class="hint">El respaldo incluye datos, notas y comprobantes adaptados; no incluye SMS originales, preferencias ni tarjetas propias.</p>
                 <button class="btn-small btn-success" id="btnExportarJSON" style="width:100%; margin-bottom:6px;">📤 Exportar JSON</button>
                 <p class="hint">Las copias locales pueden pertenecer a otra cuenta o estar desactualizadas.</p>
                 <button class="btn-small btn-secondary" type="button" id="btnVerCopiasLocales" style="width:100%; margin-bottom:6px;">📱 Revisar copias anteriores de este dispositivo</button><div id="listaCopiasLocales"></div>
@@ -3392,7 +3404,7 @@
         else if (usuarioActual && hayConflicto) setSync('conflict');
         else if (usuarioActual && revisionConocida) setSync('saved');
     });
-    window.addEventListener('offline', () => { actualizarEstadoConexion(); setSync('offline'); if (usuarioActual) { solicitudAvisoSms++; $('textoAvisoSms').textContent = 'Sin conexión: no se pudo consultar la cantidad de comprobantes pendientes.'; } });
+    window.addEventListener('offline', () => { actualizarEstadoConexion(); setSync('offline'); if (usuarioActual && !tarjetaOperacionEnCurso) cargarTarjetasPropias(); if (usuarioActual) { solicitudAvisoSms++; $('textoAvisoSms').textContent = 'Sin conexión: no se pudo consultar la cantidad de comprobantes pendientes.'; } });
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden' && pendingPush) pushCloud();
         if (document.visibilityState === 'visible' && usuarioActual) { if (preferenciasPendientes) enviarPreferencias(); else cargarPreferencias(false); if (currentSection === 'inicio') actualizarAvisoSms(); }
@@ -3474,7 +3486,7 @@
             email: user.email || '',
             username: (user.user_metadata && user.user_metadata.username) || (user.email || '').split('@')[0] || 'Usuario'
         };
-        limpiarComprobanteManual(true);
+        reiniciarTarjetasPropias(); limpiarComprobanteManual(true);
         aplicarPayload({}); // limpiar datos del usuario anterior
         solicitudSms++; smsPendientes=[]; consultaSmsVigente=false; ordenSmsBloqueado=false; $('clienteSmsOrden').value=''; $('listaSmsPendientes').replaceChildren(); renderAsignacionSmsOrden();
         $('usuarioBadge').textContent = '👤 ' + usuarioActual.username;
@@ -3494,6 +3506,7 @@
     }
 
     async function salirDeApp() {
+        reiniciarTarjetasPropias();
         reiniciarSaldoTarjeta();
         solicitudAvisoSms++; $('textoAvisoSms').textContent = 'Consultá los comprobantes BPA pendientes.';
         solicitudSms++; solicitudSeguimientoSms++; smsPendientes = []; consultaSmsVigente=false; ordenSmsBloqueado=false; $('clienteSmsOrden').value=''; $('listaSmsPendientes').replaceChildren(); renderAsignacionSmsOrden(); $('estadoSmsPendientes').textContent = 'Pulsa actualizar para consultar.';
@@ -3813,6 +3826,7 @@
         if (section === 'operaciones' && centrarBandejaSms) cambiarPestanaOperaciones('pendientes');
         else refresh();
         if (section === 'inicio' && usuarioActual) actualizarAvisoSms();
+        if (section === 'saldo' && usuarioActual) cargarTarjetasPropias();
         if (section === 'operaciones') {
             if (!centrarBandejaSms && opTab === 'pendientes' && usuarioActual) cargarSmsPendientes();
             setTimeout(() => {
@@ -4756,6 +4770,100 @@
         const tarjeta = campos[0][1].trim();
         return tarjetaEnmascaradaValida(tarjeta, ultimos) ? tarjeta : null;
     }
+    // Las tarjetas propias se consultan aparte para no modificar el snapshot de clientes.
+    let tarjetasPropias=[], tarjetasDisponibles=false, tarjetaOperacionEnCurso=false, solicitudTarjetas=0, generacionTarjetas=0;
+    function reiniciarTarjetasPropias() {
+        generacionTarjetas++; solicitudTarjetas++; tarjetasPropias=[]; tarjetasDisponibles=false; tarjetaOperacionEnCurso=false;
+        $('nombreTarjetaPropia').value=''; $('ultimosTarjetaPropia').value=''; $('estadoTarjetasPropias').textContent=''; $('listaTarjetasPropias').replaceChildren();
+    }
+    function renderTarjetasPropias() {
+        const cont=$('listaTarjetasPropias'); cont.replaceChildren();
+        $('crearTarjetaPropia').disabled=tarjetaOperacionEnCurso || !tarjetasDisponibles;
+        if (!tarjetasDisponibles) return;
+        if (!tarjetasPropias.length) { cont.textContent='No hay tarjetas propias.'; return; }
+        tarjetasPropias.forEach(t=>{
+            const card=document.createElement('div'); card.className='sms-card';
+            const titulo=document.createElement('strong'); titulo.textContent=t.nombre+' ···· '+t.ultimos;
+            const saldo=document.createElement('p'); saldo.textContent='Saldo registrado: '+mostrarSaldo(Number(t.saldo))+' CUP';
+            const detalle=document.createElement('details'); const summary=document.createElement('summary'); summary.textContent='Entradas recientes'; detalle.append(summary);
+            if (!t.entradas.length) { const p=document.createElement('p'); p.textContent='Sin entradas.'; detalle.append(p); }
+            t.entradas.forEach(e=>{
+                const p=document.createElement('p'); p.className='sms-detail';
+                p.textContent=String(e.fecha)+' · '+mostrarSaldo(Number(e.monto))+' CUP · '+String(e.referencia)+(e.revertido?' · Revertida':''); detalle.append(p);
+                if (!e.revertido) { const b=document.createElement('button'); b.type='button'; b.className='btn-small btn-secondary'; b.textContent='Revertir entrada'; b.disabled=tarjetaOperacionEnCurso; b.addEventListener('click',()=>revertirEntradaTarjeta(t,e,b)); detalle.append(b); }
+            });
+            const nota=document.createElement('p'); nota.className='hint'; nota.textContent='Últimas 50 entradas, incluidas las revertidas.'; detalle.append(nota);
+            card.append(titulo,saldo,detalle); cont.append(card);
+        });
+    }
+    async function cargarTarjetasPropias() {
+        if (!usuarioActual || tarjetaOperacionEnCurso) return;
+        if (!sb || !navigator.onLine) { tarjetasDisponibles=false; tarjetasPropias=[]; solicitudTarjetas++; $('estadoTarjetasPropias').textContent='Sin conexión: no se pueden consultar las tarjetas.'; renderTarjetasPropias(); return; }
+        const usuario=usuarioActual.id, generacion=generacionTarjetas, solicitud=++solicitudTarjetas;
+        try {
+            const {data,error}=await sb.rpc('gestor_listar_tarjetas_propias');
+            if (!usuarioActual || usuarioActual.id!==usuario || generacion!==generacionTarjetas || solicitud!==solicitudTarjetas) return;
+            if (error || !Array.isArray(data) || data.some(t=>!t || typeof t.id!=='string' || typeof t.nombre!=='string' || !/^\d{4}$/.test(t.ultimos) || !numeroFinancieroValido(t.saldo) || !Array.isArray(t.entradas))) throw new Error();
+            tarjetasPropias=data; tarjetasDisponibles=true; $('estadoTarjetasPropias').textContent=''; renderTarjetasPropias();
+            if (currentSection==='operaciones' && opTab==='pendientes') renderSmsPendientes();
+        } catch (_) {
+            if (usuarioActual && usuarioActual.id===usuario && generacion===generacionTarjetas && solicitud===solicitudTarjetas) {
+                tarjetasDisponibles=false; tarjetasPropias=[]; $('estadoTarjetasPropias').textContent='No se pudieron consultar las tarjetas. Revisá la conexión y actualizá.'; renderTarjetasPropias();
+                if (currentSection==='operaciones' && opTab==='pendientes') renderSmsPendientes();
+            }
+        }
+    }
+    async function crearTarjetaPropia() {
+        if (!usuarioActual || !sb || !navigator.onLine || !tarjetasDisponibles || tarjetaOperacionEnCurso) return;
+        const nombre=val('nombreTarjetaPropia').trim(), ultimos=val('ultimosTarjetaPropia').trim();
+        if (!nombre || nombre.length>80 || !/^\d{4}$/.test(ultimos)) { $('estadoTarjetasPropias').textContent='Ingresá un nombre y los últimos cuatro dígitos.'; return; }
+        const usuario=usuarioActual.id, generacion=generacionTarjetas;
+        if (!confirm('Crear '+nombre+' ···· '+ultimos+' con saldo inicial cero en Gestor. ¿Continuar?')) return;
+        if (!usuarioActual || usuarioActual.id!==usuario || generacion!==generacionTarjetas || !tarjetasDisponibles || tarjetaOperacionEnCurso || !navigator.onLine) return;
+        tarjetaOperacionEnCurso=true; tarjetasDisponibles=false; solicitudTarjetas++; renderTarjetasPropias();
+        try {
+            const {data,error}=await sb.rpc('gestor_crear_tarjeta_propia',{p_nombre:nombre,p_ultimos:ultimos});
+            if (!usuarioActual || usuarioActual.id!==usuario || generacion!==generacionTarjetas) return;
+            if (error || !data) throw new Error();
+            if (!data.ok) { showToast(data.error==='ultimos_existentes'?'Ya hay una tarjeta con esos últimos cuatro dígitos.':'No se pudo crear la tarjeta.', 'error'); }
+            else { $('nombreTarjetaPropia').value=''; $('ultimosTarjetaPropia').value=''; showToast('Tarjeta creada con saldo cero.', 'success'); }
+        } catch (_) { if (usuarioActual && usuarioActual.id===usuario && generacion===generacionTarjetas) showToast('No se pudo confirmar la creación. Actualizá y revisá antes de reintentar.', 'error'); }
+        finally { if (usuarioActual && usuarioActual.id===usuario && generacion===generacionTarjetas) { tarjetaOperacionEnCurso=false; await cargarTarjetasPropias(); } }
+    }
+    async function asignarSmsATarjeta(item, tarjetaId, boton) {
+        const tarjeta=tarjetasPropias.find(t=>t.id===tarjetaId), usuario=usuarioActual && usuarioActual.id, generacion=generacionTarjetas;
+        if (!usuario || !sb || !navigator.onLine || !revisionConocida || pendingPush || hayConflicto || pushEnCurso || saveTimer || !consultaSmsVigente || registroSmsEnCurso || tarjetaOperacionEnCurso || !tarjetasDisponibles || !tarjeta || !smsPendientes.some(s=>s.id===item.id)) { showToast('Actualizá pendientes y elegí tu tarjeta.', 'error'); return; }
+        if (item.tipo==='monedero' || tarjeta.ultimos!==String(item.destino) || !numeroFinancieroValido(item.monto) || Number(item.monto)<=0 || !numeroFinancieroValido(tarjeta.saldo)) { showToast('La tarjeta no coincide con el destino del comprobante.', 'error'); return; }
+        const version=JSON.stringify(item), versionEstado=serializeState(), saldo=Number(tarjeta.saldo), monto=Number(item.monto);
+        const dup=state.transferencias.some(t=>operacionSimilarBancaria(t,datosSimilaresSms(item)));
+        const texto=(dup?'⚠️ Coinciden fecha, monto, número de transacción y beneficiario visible con otra transferencia. Revisá si ya fue registrada.\n\n':'')+'Tarjeta: '+tarjeta.nombre+' ···· '+tarjeta.ultimos+'\nImporte: '+monto.toFixed(2)+' CUP\n'+(saldoInicioOculto?'Saldos ocultos.':'Saldo registrado: '+formatearMoneda(saldo)+' CUP\nSaldo después: '+formatearMoneda(saldo+monto)+' CUP')+'\nLos últimos cuatro dígitos no confirman la tarjeta completa. Verificá la acreditación en el banco. No se modifica el saldo de clientes. ¿Asignar?';
+        if (!confirm(texto)) return;
+        if (!usuarioActual || usuarioActual.id!==usuario || generacion!==generacionTarjetas || !revisionConocida || pendingPush || hayConflicto || pushEnCurso || saveTimer || !consultaSmsVigente || !tarjetasDisponibles || serializeState()!==versionEstado || !smsPendientes.some(s=>s.id===item.id && JSON.stringify(s)===version) || !tarjetasPropias.some(t=>t.id===tarjetaId && Number(t.saldo)===saldo)) { showToast('Los datos cambiaron. Actualizá y revisá.', 'error'); return; }
+        tarjetaOperacionEnCurso=true; tarjetasDisponibles=false; consultaSmsVigente=false; solicitudTarjetas++; solicitudSms++; boton.disabled=true; renderAsignacionSmsOrden();
+        try {
+            const {data,error}=await sb.rpc('gestor_asignar_sms_tarjeta_propia',{p_sms:item.id,p_tarjeta:tarjetaId,p_saldo_esperado:saldo});
+            if (!usuarioActual || usuarioActual.id!==usuario || generacion!==generacionTarjetas) return;
+            if (error || !data) throw new Error();
+            if (!data.ok) showToast(data.error==='saldo_cambio'?'El saldo de la tarjeta cambió. Revisá nuevamente.':data.error==='limite_saldo'?'La entrada supera el límite admitido para el saldo de la tarjeta.':'El comprobante o tarjeta ya no están disponibles. Revisá Pendientes.', 'error');
+            else showToast('Entrada registrada en tu tarjeta.', 'success');
+        } catch (_) { if (usuarioActual && usuarioActual.id===usuario && generacion===generacionTarjetas) showToast('No se pudo confirmar el resultado. Actualizá y revisá la tarjeta y Pendientes antes de reintentar.', 'error'); }
+        finally { if (usuarioActual && usuarioActual.id===usuario && generacion===generacionTarjetas) { tarjetaOperacionEnCurso=false; await cargarTarjetasPropias(); await cargarSmsPendientes(); actualizarAvisoSms(); } }
+    }
+    async function revertirEntradaTarjeta(t,e,boton) {
+        const usuario=usuarioActual && usuarioActual.id, generacion=generacionTarjetas;
+        if (!usuario || !sb || !navigator.onLine || !tarjetasDisponibles || tarjetaOperacionEnCurso || e.revertido) return;
+        if (!confirm('Revertir la entrada de '+Number(e.monto).toFixed(2)+' CUP de '+t.nombre+'. El comprobante volverá a Pendientes. ¿Continuar?')) return;
+        if (!usuarioActual || usuarioActual.id!==usuario || generacion!==generacionTarjetas || !tarjetasDisponibles || !tarjetasPropias.some(x=>x.id===t.id && x.entradas.some(y=>y.id===e.id && !y.revertido))) return;
+        tarjetaOperacionEnCurso=true; tarjetasDisponibles=false; solicitudTarjetas++; solicitudSms++; consultaSmsVigente=false; boton.disabled=true; renderTarjetasPropias();
+        try {
+            const {data,error}=await sb.rpc('gestor_revertir_entrada_tarjeta_propia',{p_entrada:e.id});
+            if (!usuarioActual || usuarioActual.id!==usuario || generacion!==generacionTarjetas) return;
+            if (error || !data) throw new Error();
+            showToast(data.ok?'Entrada revertida. El comprobante volvió a Pendientes.':'La entrada ya fue procesada. Actualizá y revisá.',data.ok?'success':'error');
+        } catch (_) { if (usuarioActual && usuarioActual.id===usuario && generacion===generacionTarjetas) showToast('No se pudo confirmar la reversión. Actualizá y revisá antes de reintentar.', 'error'); }
+        finally { if (usuarioActual && usuarioActual.id===usuario && generacion===generacionTarjetas) { tarjetaOperacionEnCurso=false; await cargarTarjetasPropias(); if (currentSection==='operaciones' && opTab==='pendientes') await cargarSmsPendientes(); actualizarAvisoSms(); } }
+    }
+
     let smsPendientes = [], solicitudSms = 0, solicitudSeguimientoSms = 0, solicitudAvisoSms = 0, registroSmsEnCurso = false;
     let consultaSmsVigente = false, ordenSmsBloqueado = false;
     async function actualizarAvisoSms() {
@@ -4793,6 +4901,7 @@
         }
     }
     async function cargarSmsPendientes() {
+        if (usuarioActual) cargarTarjetasPropias();
         if (!sb || !usuarioActual || registroSmsEnCurso) return;
         const id = usuarioActual.id, solicitud = ++solicitudSms;
         consultaSmsVigente=false; renderAsignacionSmsOrden();
@@ -4845,6 +4954,7 @@
         renderAsignacionSmsOrden();
         const cont = $('listaSmsPendientes');
         const seleccion = new Map([...cont.querySelectorAll('select[data-sms-id]')].map(el => [el.dataset.smsId, el.value]));
+        const seleccionTarjeta = new Map([...cont.querySelectorAll('select[data-tarjeta-sms-id]')].map(el => [el.dataset.tarjetaSmsId, el.value]));
         cont.replaceChildren();
         $('estadoSmsPendientes').textContent = smsPendientes.length ? 'Pendientes: ' + smsPendientes.length + (smsPendientes.length === 200 ? ' (mostrando los primeros 200)' : '') : 'No hay comprobantes pendientes.';
         const fecha = val('filtroSmsFecha'), tipo = val('filtroSmsTipo'), busqueda = val('filtroSmsBusqueda').trim().toLocaleLowerCase().replace(',', '.');
@@ -4865,7 +4975,19 @@
             if (seleccion.has(String(item.id))) select.value = seleccion.get(String(item.id));
             const boton = document.createElement('button'); boton.type='button'; boton.className='btn-small btn-primary'; boton.textContent='Asignar y registrar';
             boton.addEventListener('click', () => registrarSmsPendiente(item, select.value, boton));
-            div.append(head, texto, select, boton); cont.appendChild(div);
+            div.append(head, texto, select, boton);
+            const compatibles=tarjetasPropias.filter(t=>item.tipo !== 'monedero' && t.ultimos===String(item.destino));
+            if (compatibles.length) {
+                const escoger=document.createElement('select'); escoger.dataset.tarjetaSmsId=item.id; escoger.setAttribute('aria-label','Tarjeta propia para transferencia del '+String(item.fecha));
+                const primero=document.createElement('option'); primero.value=''; primero.textContent='Elegir mi tarjeta'; escoger.append(primero);
+                compatibles.forEach(t=>{ const o=document.createElement('option'); o.value=t.id; o.textContent=t.nombre+' ···· '+t.ultimos; escoger.append(o); });
+                if (seleccionTarjeta.has(String(item.id))) escoger.value=seleccionTarjeta.get(String(item.id));
+                const asignar=document.createElement('button'); asignar.type='button'; asignar.className='btn-small btn-secondary'; asignar.textContent='Asignar a mi tarjeta';
+                asignar.disabled=tarjetaOperacionEnCurso || !tarjetasDisponibles;
+                asignar.addEventListener('click',()=>asignarSmsATarjeta(item,escoger.value,asignar));
+                div.append(escoger,asignar);
+            }
+            cont.appendChild(div);
         });
     }
     let revisionSmsPendiente = null, focoRevisionSms = null;
@@ -4878,13 +5000,13 @@
         const revision = revisionSmsPendiente;
         if (!revision) return;
         const actual = smsPendientes.find(x => x.id === revision.item.id);
-        if (!usuarioActual || usuarioActual.id !== revision.userId || revisionBase !== revision.revision || serializeState() !== revision.estado || !actual || JSON.stringify(actual) !== revision.itemVersion || !navigator.onLine || pendingPush || hayConflicto || pushEnCurso || saveTimer || registroSmsEnCurso) {
+        if (!usuarioActual || usuarioActual.id !== revision.userId || revisionBase !== revision.revision || serializeState() !== revision.estado || !actual || JSON.stringify(actual) !== revision.itemVersion || !navigator.onLine || pendingPush || hayConflicto || pushEnCurso || saveTimer || registroSmsEnCurso || tarjetaOperacionEnCurso) {
             cerrarRevisarSms(); showToast('Los datos cambiaron o no están sincronizados. Actualizá y revisá el comprobante nuevamente.', 'error'); return;
         }
         cerrarRevisarSms(); registrarSmsPendiente(actual, revision.clienteId, revision.boton, true);
     }
     async function registrarSmsPendiente(item, clienteId, boton, confirmado = false) {
-        if (registroSmsEnCurso) return;
+        if (registroSmsEnCurso || tarjetaOperacionEnCurso) return;
         const cliente = getCliente(clienteId), monto = Number(item.monto);
         if (!cliente || cliente.archivado) { showToast('Seleccioná un cliente activo.', 'error'); return; }
         if (!Number.isFinite(monto) || monto <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(item.fecha) || !/^\d{4}$/.test(item.destino) || (item.tipo === 'monedero' && (!/^(?:53)?\d{8}$/.test(item.destino_completo || '') || !/^[A-Za-z0-9-]{1,80}$/.test(item.id_monedero || '')))) { showToast('Comprobante inválido; revisá en el banco.', 'error'); return; }
@@ -4999,7 +5121,7 @@
         }
     }
     function comprobanteManualSincronizado() {
-        return !!(usuarioActual && sb && navigator.onLine && revisionConocida && !pendingPush && !hayConflicto && !pushEnCurso && !saveTimer && !registroSmsEnCurso && !ordenSmsBloqueado);
+        return !!(usuarioActual && sb && navigator.onLine && revisionConocida && !pendingPush && !hayConflicto && !pushEnCurso && !saveTimer && !registroSmsEnCurso && !tarjetaOperacionEnCurso && !ordenSmsBloqueado);
     }
     function revisarComprobanteManual() {
         if (comprobanteManualEnCurso) return;
@@ -5204,6 +5326,7 @@
     }
 
     function renderSaldo() {
+        renderTarjetasPropias();
         const total = state.clientes.reduce((acc, c) => acc + (Number(c.saldo) || 0), 0);
         $('saldoTotal').textContent = mostrarSaldo(total);
         renderComparacionTarjeta();
@@ -6476,12 +6599,12 @@
     }
 
     function borrarTodo() {
-        if (!confirm('⚠️ ¿Borrar TODOS los datos?')) return;
+        if (!confirm('⚠️ ¿Borrar los datos de clientes y operaciones? Las tarjetas propias y sus entradas no se borrarán.')) return;
         if (!confirm('Confirmación final:')) return;
         aplicarPayload({});
         persist();
         refresh();
-        showToast('Todos los datos eliminados.', 'success');
+        showToast('Datos de clientes y operaciones eliminados; las tarjetas propias se conservan.', 'success');
     }
 
     /* ============================================================
@@ -6712,6 +6835,8 @@
         $('limpiarSaldoTarjeta').addEventListener('click', reiniciarSaldoTarjeta);
         ['filtroSmsFecha','filtroSmsTipo','filtroSmsBusqueda'].forEach(id => $(id).addEventListener(id === 'filtroSmsBusqueda' ? 'input' : 'change', renderSmsPendientes));
         $('cargarSmsPendientes').addEventListener('click', cargarSmsPendientes);
+        $('crearTarjetaPropia').addEventListener('click', crearTarjetaPropia);
+        $('actualizarTarjetasPropias').addEventListener('click', cargarTarjetasPropias);
         $('clienteSmsOrden').addEventListener('change', renderAsignacionSmsOrden);
         $('asignarSmsOrden').addEventListener('click', asignarSiguienteSms);
         $('buscarSeguimientoSms').addEventListener('click', consultarSeguimientoSms);

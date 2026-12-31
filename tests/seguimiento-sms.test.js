@@ -12,7 +12,7 @@ w.supabase={createClient:()=>({auth:{onAuthStateChange:()=>({data:{subscription:
  let filters={},fields='';const q={select:x=>{fields=x;return q},eq:(k,v)=>{filters[k]=v;return q},order:()=>q,
  limit:async()=>({data:inboxFailure?null:rows.filter(x=>x.estado==='pendiente'),error:inboxFailure?new Error('red'):null}),
  maybeSingle:async()=>{if(table==='gestor_sms_bpa'){queries.push({fields,filters});if(deferred)return new Promise(resolve=>{deferred.resolve=resolve});if(failure)return {data:null,error:new Error('red')};return {data:rows.find(x=>x.referencia===filters.referencia)||null,error:null};}return {data:table==='gestor_preferencias'?null:structuredClone(snapshot),error:null}},upsert:async()=>({error:null})};return q},
- rpc:async()=>{rpc++;return {data:{ok:true,revision:2},error:null}},functions:{invoke:async()=>({data:{rates:[]},error:null})},channel:()=>({on(){return this},subscribe(){return this}}),removeChannel(){}})};
+ rpc:async(name)=>{if(name==='gestor_listar_tarjetas_propias') return {data:[],error:null};rpc++;return {data:{ok:true,revision:2},error:null}},functions:{invoke:async()=>({data:{rates:[]},error:null})},channel:()=>({on(){return this},subscribe(){return this}}),removeChannel(){}})};
 w.eval([...d.querySelectorAll('script:not([src])')].pop().textContent);
 const tick=()=>new Promise(r=>setTimeout(r,30)), input=d.getElementById('referenciaSeguimientoSms'), output=d.getElementById('resultadoSeguimientoSms');
 async function consultar(text){input.value=text;input.dispatchEvent(new w.Event('input'));d.getElementById('buscarSeguimientoSms').click();await tick()}
